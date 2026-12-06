@@ -73,7 +73,7 @@ The sidebar in all six themes:
 </table>
 
 More: [`docs/screenshots/`](docs/screenshots/) (contacts in dark grey and colourful, settings in black, the dark context
-menus). New to Graphite Mail? Read the **[User Guide](docs/USER-GUIDE.md)**.
+menus). New to Graphite Mail? Read the **[User Guide](docs/USER-GUIDE.md) · [User Guide (PDF)](docs/Graphite-Mail-User-Guide-v1.12.1.pdf)**.
 
 ## Install
 

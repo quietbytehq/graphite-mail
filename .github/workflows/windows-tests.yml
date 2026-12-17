@@ -18,7 +18,7 @@ jobs:
     name: Rust tests (windows-latest)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: NASM (needed by aws-lc-sys)
         shell: pwsh
         run: |

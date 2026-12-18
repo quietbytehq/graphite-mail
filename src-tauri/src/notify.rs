@@ -2,10 +2,9 @@
 //! A small key/value table remembers the newest message already announced, so nothing is shown twice
 //! and the very first sync (the whole mailbox) never floods the desktop.
 
-use crate::storage;
+use crate::{host::Host, storage};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
-use tauri_plugin_notification::NotificationExt;
 
 pub fn get_setting(key: &str) -> Option<String> {
     storage::with_db(|db| {
@@ -77,7 +76,7 @@ pub fn collect_new() -> Result<Vec<NewMail>> {
 }
 
 /// Shows one notification per message, or a single summary when many arrive at once.
-pub fn announce(app: &tauri::AppHandle) {
+pub fn announce(host: &dyn Host) {
     if !enabled() {
         let _ = collect_new(); // keep the marker moving so turning it back on doesn't replay old mail
         return;
@@ -90,7 +89,7 @@ pub fn announce(app: &tauri::AppHandle) {
         }
     };
     let show = |title: &str, body: &str| {
-        if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        if let Err(e) = host.notify(title, body) {
             eprintln!("[graphite] notification failed: {e}");
         }
     };

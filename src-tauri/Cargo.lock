@@ -1660,6 +1660,8 @@ dependencies = [
  "mail-builder",
  "mail-parser",
  "mime_guess",
+ "notify-rust",
+ "open",
  "percent-encoding",
  "rand 0.10.3",
  "reqwest",

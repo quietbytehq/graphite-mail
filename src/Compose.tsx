@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open as pickFiles } from "@tauri-apps/plugin-dialog";
+import { invoke, open as pickFiles } from "./lib/bridge";
 import RecipientInput from "./RecipientInput";
 import { sanitizedFragment } from "./emailHtml";
 

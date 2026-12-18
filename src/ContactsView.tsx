@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { invoke, open as openDialog, save as saveDialog } from "./lib/bridge";
 import Icon from "./Icon";
 import { Acct } from "./accounts";
 import { initials } from "./recipients";

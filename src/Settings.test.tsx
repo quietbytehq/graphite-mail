@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import Settings from "./Settings";
 import { SIGN_IN_TIMEOUT_MS } from "./accounts";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
+vi.mock("./lib/bridge", () => ({
+  invoke: vi.fn(),
+  listen: vi.fn(() => Promise.resolve(() => {})),
+  ask: vi.fn(), open: vi.fn(),
+}));
 
 const mocked = vi.mocked(invoke);
 /** Answers the app's backend calls; `googleOk` is whether the build has the Google client secret. */

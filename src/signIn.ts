@@ -5,7 +5,7 @@
  *  - cancelling tells the backend to stop its local redirect listener (`cancel_sign_in`);
  *  - leaving the screen clears the timer and retires the attempt, so nothing fires on an unmounted component. */
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import { SIGN_IN_TIMEOUT_MS } from "./accounts";
 
 export const SIGN_IN_CANCELLED = "Sign-in cancelled.";

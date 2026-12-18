@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen, ask, save as saveDialog } from "./lib/bridge";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { DragBar } from "./WindowControls";
 import Icon from "./Icon";
@@ -10,7 +9,6 @@ import ContactsView from "./ContactsView";
 import Settings from "./Settings";
 import Rules from "./Rules";
 import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt } from "./Ribbon";
-import { ask, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ContextMenu, FolderPicker, MenuItem, QuickRule, RuleDialog } from "./ContextMenu";
 import { Selection, bulkFlag, bulkRead, clickSelect, prune, selectAll, single } from "./selection";
 import { THEMES, ThemeChoice, applyTheme, cachedChoice, isChoice, isDark, resolveTheme } from "./theme";

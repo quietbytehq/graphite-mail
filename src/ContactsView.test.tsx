@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import ContactsView, { ContactDetail, ContactRow, ContactStatus, GOOGLE_CONTACTS_NOTE, Overview, contactedLine, importLine, statusNote } from "./ContactsView";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(async () => "/home/me/Ana Diaz.vcf"), open: vi.fn(async () => "/home/me/contacts.csv") }));
+vi.mock("./lib/bridge", () => ({
+  invoke: vi.fn(),
+  save: vi.fn(async () => "/home/me/Ana Diaz.vcf"), open: vi.fn(async () => "/home/me/contacts.csv"),
+}));
 const google = { email: "me@gmail.com", display_name: "Gm", provider: "google" };
 const mocked = vi.mocked(invoke);
 

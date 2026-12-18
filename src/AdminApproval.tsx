@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 
 /** What the organisation's administrator is asked to allow, in plain words. */
 export const REQUESTED_PERMISSIONS: { name: string; why: string }[] = [

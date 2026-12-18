@@ -4,6 +4,7 @@ version = "1.12.1"
 description = "Offline-first Microsoft 365 and Gmail mail & calendar client for Linux and Windows"
 authors = ["Faisal Gillani"]
 edition = "2024"
+default-run = "graphite-mail"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -20,6 +21,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tower-http = { version = "0.6", features = ["fs"] }
+rfd = { version = "0.16", default-features = false }
+subtle = "2.6"
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.53.3", features = ["full"] }
@@ -50,6 +56,9 @@ async-imap = { version = "0.12.0", default-features = false, features = ["runtim
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 webpki-roots = "1.0.10"
 lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots", "builder"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

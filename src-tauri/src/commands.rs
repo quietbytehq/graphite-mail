@@ -490,3 +490,23 @@ pub async fn rename_folder(id: String, name: String) -> CmdResult<()> {
 pub async fn delete_folder(id: String) -> CmdResult<()> {
     folders::delete(&id).await.map_err(|e| e.to_string())
 }
+
+/// Clear the private cache of attachments opened by a previous run.
+pub fn prepare_opened_attachments() {
+    attachments::clear_temp();
+}
+
+/// Sync every minute while signed in and publish the result after each pass.
+pub async fn run_background_sync(host: impl Host) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        if auth::current_account().is_some() && storage::read_bootstrap().is_some() {
+            let result = sync::sync_all().await.map_err(|e| e.to_string());
+            match &result {
+                Ok(_) => notify::announce(&host),
+                Err(e) => eprintln!("[graphite] background sync failed: {e}"),
+            }
+            host.emit(Event::SyncFinished(result));
+        }
+    }
+}

@@ -447,23 +447,6 @@ async fn delete_folder(id: String) -> CmdResult<()> {
     commands::delete_folder(id).await
 }
 
-/// Background loop: sync every minute while signed in; notify the UI after each pass.
-fn spawn_sync_loop(host: TauriHost) {
-    tauri::async_runtime::spawn(async move {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            if auth::current_account().is_some() && storage::read_bootstrap().is_some() {
-                let res = sync::sync_all().await.map_err(|e| e.to_string());
-                match &res {
-                    Ok(_) => notify::announce(&host),
-                    Err(e) => eprintln!("[graphite] background sync failed: {e}"),
-                }
-                host.emit(Event::SyncFinished(res));
-            }
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -548,7 +531,7 @@ pub fn run() {
             log_js
         ])
         .setup(|app| {
-            attachments::clear_temp();
+            commands::prepare_opened_attachments();
             let handle = app.handle().clone();
             let handle2 = app.handle().clone();
             let cfg = app.config().app.windows[0].clone();
@@ -594,7 +577,7 @@ pub fn run() {
                     let _ = main.show();
                 }
             }
-            spawn_sync_loop(TauriHost(app.handle().clone()));
+            tauri::async_runtime::spawn(commands::run_background_sync(TauriHost(app.handle().clone())));
             Ok(())
         })
         .run(tauri::generate_context!())

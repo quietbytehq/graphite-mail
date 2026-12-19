@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { invoke, ask } from "./lib/bridge";
 import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import Icon from "./Icon";

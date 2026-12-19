@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { invoke, ask } from "./lib/bridge";
 import { isGmail } from "./accounts";
 
 type Acct = { email: string; display_name: string; provider?: string; rules?: boolean };

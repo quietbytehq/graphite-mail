@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 
 const report = (m: string) => { try { invoke("log_js", { message: m }); } catch { /* ignore */ } };
 window.addEventListener("error", (e) => report(`${e.message} @ ${e.filename}:${e.lineno}`));

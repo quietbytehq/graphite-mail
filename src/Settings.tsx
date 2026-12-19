@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { invoke, listen, ask, open } from "./lib/bridge";
 import { THEMES, ThemeChoice } from "./theme";
 import AppPasswordForm from "./AppPasswordForm";
 import { Acct, providerLabel } from "./accounts";

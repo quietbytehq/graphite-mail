@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import { Acct, cleanAppPassword, connectHint } from "./accounts";
 import { PRESETS, TlsMode, presetById, settingsFor } from "./imapPresets";
 

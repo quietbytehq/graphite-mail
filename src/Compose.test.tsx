@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import Compose from "./Compose";
 import { lastToken, replaceLastToken } from "./recipients";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("./lib/bridge", () => ({
+  invoke: vi.fn(),
+  open: vi.fn(),
+}));
 const mocked = vi.mocked(invoke);
 
 const people = [{ name: "Anna Bell", email: "anna@home.com" }, { name: "Ana Diaz", email: "ana@corp.com" }];

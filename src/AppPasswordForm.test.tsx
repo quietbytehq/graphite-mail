@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./lib/bridge";
 import AppPasswordForm from "./AppPasswordForm";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("./lib/bridge", () => ({
+  invoke: vi.fn(),
+}));
 const mocked = vi.mocked(invoke);
 
 const off = (el: HTMLElement) => (el as HTMLButtonElement).disabled;

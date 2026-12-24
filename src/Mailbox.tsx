@@ -17,6 +17,7 @@ import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import { folderRoles } from "./folderIcons";
+import { takeMailtoParam } from "./lib/mailto";
 import { suiteApp } from "./suite";
 
 type Account = { email: string; display_name: string; provider?: string; rules?: boolean };
@@ -379,6 +380,9 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     });
     // Links clicked inside an email are handled by the app shell (Rust) and reported here.
     const un2 = listen<string>("mailto", (e) => openCompose({ mode: "new", to: e.payload ? [e.payload] : [] }));
+    // A host app (QuietByte Office) can open this page as /?mailto=… to start a new message.
+    const fromHost = takeMailtoParam();
+    if (fromHost) openCompose({ mode: "new", to: [fromHost] });
     const un3 = listen<string>("link-failed", () => flash("Couldn't open the link in your web browser."));
     const on = () => setOnline(true), off = () => setOnline(false);
     addEventListener("online", on);

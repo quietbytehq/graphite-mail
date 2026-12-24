@@ -362,3 +362,24 @@ describe("Message bodies", () => {
     expect(screen.getByText(/are always loaded/)).toBeTruthy();
   });
 });
+
+describe("Email links from a host app", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("starts a new message to the address in ?mailto= and removes it from the page address", async () => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], { get_signature: () => "" });
+    window.history.replaceState(null, "", "/?mailto=" + encodeURIComponent("mailto:ana@corp.com?subject=Hi"));
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    const to = (await screen.findByRole("combobox", { name: "To" })) as HTMLInputElement;
+    expect(to.value).toBe("ana@corp.com");
+    expect(window.location.search).toBe("");
+  });
+
+  it("ignores an address that isn't valid", async () => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }]);
+    window.history.replaceState(null, "", "/?mailto=" + encodeURIComponent("mailto:<x>@corp.com"));
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await screen.findByRole("button", { name: "View" });
+    expect(screen.queryByRole("combobox", { name: "To" })).toBeNull();
+  });
+});

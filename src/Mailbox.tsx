@@ -17,6 +17,7 @@ import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import { folderRoles } from "./folderIcons";
+import { suiteApp } from "./suite";
 
 type Account = { email: string; display_name: string; provider?: string; rules?: boolean };
 const ALL = "all-inboxes";
@@ -141,6 +142,9 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const refreshDrafts = () => invoke<DraftRow[]>("list_drafts").then(setDrafts).catch(() => {});
+  // QuietByte Office installed: documents, spreadsheets, presentations and PDFs open in Write, Ledger, Deck or Proof.
+  const [suite, setSuite] = useState(false);
+  useEffect(() => { invoke<boolean>("suite_installed").then((on) => setSuite(!!on)).catch(() => {}); }, []);
   // "Unread first": unread messages at the top of the list, newest first within each group (a display choice only).
   const [unreadFirst, setUnreadFirst] = useState(() => { try { return localStorage.getItem("unreadFirst") === "1"; } catch { return false; } });
   const unreadFirstRef = useRef(unreadFirst);
@@ -569,16 +573,17 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
           </header>
           {atts.length > 0 && (
             <div className="attrow">
-              {atts.map((a) => (
-                <span key={a.id} className="attchip" title={`${a.name} · ${fmtBytes(a.size)}${a.downloaded ? " · saved for offline" : ""}`}>
+              {atts.map((a) => { const app = suite ? suiteApp(a.name) : null; return (
+                <span key={a.id} className="attchip" title={`${app ? `Open in ${app.name} · ` : ""}${a.name} · ${fmtBytes(a.size)}${a.downloaded ? " · saved for offline" : ""}`}>
                   <button className="attopen" disabled={attBusy === a.id}
-                    onClick={async () => { setAttBusy(a.id); try { await invoke("open_attachment", { id: a.id }); setAtts((l) => l.map((x) => (x.id === a.id ? { ...x, downloaded: true } : x))); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>
+                    onClick={async () => { setAttBusy(a.id); try { const opened = await invoke<string | null>("open_attachment", { id: a.id }); if (opened) flash(`Opening in ${opened}`); setAtts((l) => l.map((x) => (x.id === a.id ? { ...x, downloaded: true } : x))); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>
                     <Icon name="paperclip" size={13} /> <span className="attname">{a.name}</span> <span className="muted">{attBusy === a.id ? "downloading…" : fmtBytes(a.size)}</span>
+                    {app && <span className="suiteapp" style={{ background: app.colour }}>{app.name}</span>}
                   </button>
                   <button className="attsave" title="Save a copy…" disabled={attBusy === a.id}
                     onClick={async () => { const dest = await saveDialog({ defaultPath: a.name, title: "Save attachment" }); if (!dest) return; setAttBusy(a.id); try { const at = await invoke<string>("save_attachment", { id: a.id, dest }); flash(at ? `Saved as ${at}` : "Saved"); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>Save</button>
                 </span>
-              ))}
+              ); })}
             </div>
           )}
           {rendered && remoteImages > 0 && !showImages && (

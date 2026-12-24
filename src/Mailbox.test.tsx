@@ -276,6 +276,40 @@ describe("Unread first", () => {
   });
 });
 
+describe("Attachments in sister apps", () => {
+  const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 0, total: 1, parent_remote_id: null, account_email: "me@corp.com" };
+  const msg = { id: "m1", subject: "Term 2 timetable", sender_name: "Sara", sender_address: "sara@corp.com", snippet: "", received_at: 1, is_read: true, is_flagged: false, has_attachments: true, account_email: "me@corp.com" };
+  const atts = [{ id: "a1", name: "Timetable.xlsx", size: 48213, content_type: "", downloaded: false }, { id: "a2", name: "photo.jpg", size: 1000, content_type: "", downloaded: false }];
+  const open = (suite: boolean, opened: unknown[]) => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: () => [msg], list_attachments: () => atts, suite_installed: () => suite,
+      get_message: () => ({ ...msg, to_json: null, cc_json: null, body_html: "<p>Hi</p>" }),
+      open_attachment: (a) => { opened.push(a); return (a as any).id === "a1" && suite ? "Ledger" : null; },
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+  };
+
+  it("shows which QuietByte Office app opens each attachment and opens it there", async () => {
+    const opened: unknown[] = [];
+    open(true, opened);
+    fireEvent.click(await screen.findByText("Term 2 timetable", { selector: ".subj" }));
+    const chip = (await screen.findByText("Timetable.xlsx")).closest(".attchip")!;
+    expect(chip.querySelector(".suiteapp")!.textContent).toBe("Ledger");
+    expect(chip.getAttribute("title")).toMatch(/^Open in Ledger/);
+    expect(screen.getByText("photo.jpg").closest(".attchip")!.querySelector(".suiteapp")).toBeNull();
+    fireEvent.click(chip.querySelector(".attopen")!);
+    expect(await screen.findByText("Opening in Ledger")).toBeTruthy();
+    expect(opened).toEqual([{ id: "a1" }]);
+  });
+
+  it("without the suite, shows no app names and opens attachments as before", async () => {
+    open(false, []);
+    fireEvent.click(await screen.findByText("Term 2 timetable", { selector: ".subj" }));
+    const chip = (await screen.findByText("Timetable.xlsx")).closest(".attchip")!;
+    expect(chip.querySelector(".suiteapp")).toBeNull();
+  });
+});
+
 describe("Message bodies", () => {
   const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 0, total: 1, parent_remote_id: null, account_email: "me@corp.com" };
   const msg = { id: "m1", subject: "Newsletter", sender_name: "Shop", sender_address: "news@shop.example", snippet: "", received_at: 1, is_read: true, is_flagged: false, has_attachments: false, account_email: "me@corp.com" };

@@ -609,3 +609,6 @@ input { border-radius: 3px; }
 .menu .menuhead { font-size: 11px; padding: 4px 10px; }
 .menu .menuhead:hover { background: transparent; color: var(--text-secondary); }
 .menu div:hover .muted { color: inherit; }
+
+/* Attachments that open in a QuietByte Office app show its name in its colour */
+.suiteapp { color: #fff; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 3px; margin-left: 4px; letter-spacing: .02em; }

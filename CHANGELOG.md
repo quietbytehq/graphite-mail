@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — office workspace (branch feature/post-workspace)
+- **New look**: an office-suite workspace. Tabs along the top (Mail, Calendar or Contacts, messages opened in their own
+  tab, and the message being written), a flat ribbon, Calendar and Contacts as rows in the side pane, a compact list
+  above the reader, and a status bar for sync, accounts, queue, theme, Settings and sign out.
+- **Themes**: Dark (the new default) and Light, plus Match system, with a switch in the tab strip. A theme saved by
+  1.8–1.12 carries over: White, Light Grey, Medium Grey and Colourful become Light; Dark Grey and Black become Dark.
+- Writing a message happens in a tab instead of a floating sheet, so you can go back to your mail and return to it.
+- Plan for the next phases, each working for Microsoft 365 and Gmail: `docs/POST_ROADMAP.md`.
+
 ## 1.12.1 — Snap Store
 Packaging only: no changes to mail, calendar or contacts.
 - **Snap**: Graphite Mail is packaged as a strictly confined snap (`snap/snapcraft.yaml`: core24, the GNOME extension,

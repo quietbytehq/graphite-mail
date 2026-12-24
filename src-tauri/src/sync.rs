@@ -98,6 +98,10 @@ pub async fn sync_all() -> Result<SyncReport> {
         return Err(anyhow!("Not signed in"));
     }
     let mut rep = SyncReport::default();
+    // Snoozed mail whose time has come returns (unread) before the queue goes out, so that change syncs too.
+    if let Err(e) = crate::later::wake_due() {
+        eprintln!("[graphite] snoozed mail couldn't be brought back: {e}");
+    }
     // Replay offline actions before pulling, so server state never overwrites local changes.
     match crate::outbox::replay().await {
         Ok(n) => rep.replayed = n,

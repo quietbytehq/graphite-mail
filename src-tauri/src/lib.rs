@@ -10,6 +10,7 @@ pub mod host;
 mod http;
 mod imap;
 mod images;
+mod later;
 mod links;
 mod mail;
 mod notify;
@@ -246,8 +247,8 @@ fn set_theme(theme: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-async fn send_mail(draft: outbox::Draft) -> CmdResult<bool> {
-    commands::send_mail(draft).await
+async fn send_mail(draft: outbox::Draft, send_at: Option<i64>) -> CmdResult<bool> {
+    commands::send_mail(draft, send_at).await
 }
 
 #[tauri::command]
@@ -318,6 +319,51 @@ fn get_signature(email: String) -> String {
 #[tauri::command]
 fn set_signature(email: String, text: String) -> CmdResult<()> {
     commands::set_signature(email, text)
+}
+
+#[tauri::command]
+fn snooze_message(id: String, until: i64) -> CmdResult<()> {
+    commands::snooze_message(id, until)
+}
+
+#[tauri::command]
+fn unsnooze_message(id: String) -> CmdResult<()> {
+    commands::unsnooze_message(id)
+}
+
+#[tauri::command]
+fn list_snoozed() -> CmdResult<Vec<later::Snoozed>> {
+    commands::list_snoozed()
+}
+
+#[tauri::command]
+fn list_scheduled() -> CmdResult<Vec<later::Scheduled>> {
+    commands::list_scheduled()
+}
+
+#[tauri::command]
+async fn send_scheduled_now(seq: i64) -> CmdResult<()> {
+    commands::send_scheduled_now(seq).await
+}
+
+#[tauri::command]
+fn cancel_scheduled(seq: i64) -> CmdResult<String> {
+    commands::cancel_scheduled(seq)
+}
+
+#[tauri::command]
+fn list_templates() -> Vec<later::Template> {
+    commands::list_templates()
+}
+
+#[tauri::command]
+fn save_template(name: String, html: String) -> CmdResult<later::Template> {
+    commands::save_template(name, html)
+}
+
+#[tauri::command]
+fn delete_template(id: String) -> CmdResult<()> {
+    commands::delete_template(id)
 }
 
 #[tauri::command]
@@ -461,6 +507,15 @@ pub fn run() {
             delete_draft,
             get_signature,
             set_signature,
+            snooze_message,
+            unsnooze_message,
+            list_snoozed,
+            list_scheduled,
+            send_scheduled_now,
+            cancel_scheduled,
+            list_templates,
+            save_template,
+            delete_template,
             list_attachments,
             open_attachment,
             save_attachment,

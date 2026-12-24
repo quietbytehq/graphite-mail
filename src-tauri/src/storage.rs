@@ -491,6 +491,11 @@ CREATE TABLE IF NOT EXISTS rules (
     created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS snoozed (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    until INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS offline_mutation_queue (
     seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

@@ -19,7 +19,7 @@ pub struct Folder {
 
 #[derive(Serialize)]
 pub struct MessageRow {
-    id: String,
+    pub(crate) id: String,
     pub(crate) subject: Option<String>,
     sender_name: Option<String>,
     sender_address: Option<String>,
@@ -85,11 +85,14 @@ pub fn folders() -> Result<Vec<Folder>> {
 /// Messages in one folder, newest first. The special id "all-inboxes" combines every account's Inbox.
 pub fn messages(folder_id: &str, offset: i64, limit: i64) -> Result<Vec<MessageRow>> {
     storage::with_db(|db| {
-        let filter = if folder_id == "all-inboxes" {
-            "m.folder_id IN (SELECT id FROM folders WHERE well_known_name='inbox' AND ?1 IS NOT NULL)"
+        // Snoozed mail is out of every folder until its time comes, and listed under "snoozed" meanwhile.
+        let filter = if folder_id == "snoozed" {
+            "m.id IN (SELECT message_id FROM snoozed WHERE ?1 IS NOT NULL)"
+        } else if folder_id == "all-inboxes" {
+            "m.folder_id IN (SELECT id FROM folders WHERE well_known_name='inbox' AND ?1 IS NOT NULL) AND m.id NOT IN (SELECT message_id FROM snoozed)"
         } else {
             // primary folder, or (Gmail) any of the message's labels
-            "(m.folder_id=?1 OR m.id IN (SELECT message_id FROM message_labels WHERE folder_id=?1))"
+            "(m.folder_id=?1 OR m.id IN (SELECT message_id FROM message_labels WHERE folder_id=?1)) AND m.id NOT IN (SELECT message_id FROM snoozed)"
         };
         let mut st = db.prepare(&format!(
             "SELECT {ROW_COLS} FROM {ROW_FROM} WHERE {filter} ORDER BY m.received_at DESC LIMIT ?2 OFFSET ?3"

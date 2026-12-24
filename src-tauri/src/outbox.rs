@@ -234,6 +234,16 @@ pub struct Draft {
 
 /// Queue an outgoing message; it is sent immediately when online, otherwise on reconnect.
 pub fn send(d: Draft) -> Result<()> {
+    send_later(d, None)
+}
+
+/// Queue an outgoing message to go at `send_at` (Unix seconds), or straight away when that is None. A scheduled
+/// message waits in the queue (its `next_retry_at` is the send time) and keeps the original attachment paths, so it
+/// can be put back in Drafts until then.
+pub fn send_later(d: Draft, send_at: Option<i64>) -> Result<()> {
+    if send_at.is_some_and(|t| t <= now()) {
+        anyhow::bail!("Choose a send time in the future.");
+    }
     let _ = account_id()?;
     // Replies and forwards always go out from the account that received the message.
     let from = match &d.reply_to {
@@ -251,23 +261,28 @@ pub fn send(d: Draft) -> Result<()> {
         .reply_to
         .clone()
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let mut payload = json!({ "mode": d.mode, "to": d.to, "cc": d.cc, "bcc": d.bcc, "subject": d.subject, "html": d.html, "attachments": files });
+    if let Some(t) = send_at {
+        payload["send_at"] = json!(t);
+        payload["source_paths"] = json!(d.attachments);
+    }
     storage::with_db(|db| {
-        enqueue_as(
-            db,
-            &entity,
-            "SEND",
-            json!({ "mode": d.mode, "to": d.to, "cc": d.cc, "bcc": d.bcc, "subject": d.subject, "html": d.html, "attachments": files }),
-            from.or_else(auth::active_email),
-        )
+        enqueue_as(db, &entity, "SEND", payload, from.or_else(auth::active_email))?;
+        if let Some(t) = send_at {
+            db.execute("UPDATE offline_mutation_queue SET next_retry_at=?1 WHERE seq_id=?2", params![t, db.last_insert_rowid()])?;
+        }
+        Ok(())
     })
 }
 
 /// Changes still waiting to go to the server (changes the server turned down are counted separately).
 pub fn pending_count() -> Result<i64> {
     storage::with_db(|db| {
+        // Messages scheduled for later aren't waiting to sync: they are counted by later::scheduled.
         Ok(db.query_row(
-            "SELECT COUNT(*) FROM offline_mutation_queue WHERE failed=0",
-            [],
+            "SELECT COUNT(*) FROM offline_mutation_queue WHERE failed=0
+               AND (CASE WHEN operation='SEND' AND json_valid(payload_json) THEN COALESCE(json_extract(payload_json,'$.send_at'),0) ELSE 0 END) <= ?1",
+            [now()],
             |r| r.get(0),
         )?)
     })
@@ -300,8 +315,11 @@ fn describe(op: &str) -> &'static str {
 /// Everything still in the queue, for the "waiting to sync" details.
 pub fn overview() -> Result<Vec<QueueItem>> {
     storage::with_db(|db| {
-        let mut st = db.prepare("SELECT seq_id, operation, failed, retry_count, last_error FROM offline_mutation_queue ORDER BY seq_id")?;
-        let rows = st.query_map([], |r| {
+        let mut st = db.prepare(
+            "SELECT seq_id, operation, failed, retry_count, last_error FROM offline_mutation_queue
+             WHERE NOT (failed=0 AND (CASE WHEN operation='SEND' AND json_valid(payload_json) THEN COALESCE(json_extract(payload_json,'$.send_at'),0) ELSE 0 END) > ?1) ORDER BY seq_id",
+        )?;
+        let rows = st.query_map([now()], |r| {
             Ok(QueueItem {
                 seq: r.get(0)?,
                 what: describe(&r.get::<_, String>(1)?).into(),

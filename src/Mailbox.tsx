@@ -11,7 +11,7 @@ import Rules from "./Rules";
 import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt } from "./Ribbon";
 import { ContextMenu, FolderPicker, MenuItem, QuickRule, RuleDialog } from "./ContextMenu";
 import { Selection, bulkFlag, bulkRead, clickSelect, prune, selectAll, single } from "./selection";
-import { THEMES, ThemeChoice, applyTheme, cachedChoice, isDark, resolveTheme, toChoice } from "./theme";
+import { THEMES, ThemeChoice, applyTheme, cachedChoice, isDark, isFirstStartInHost, resolveTheme, systemDark, systemLabel, toChoice } from "./theme";
 import { isGmail } from "./accounts";
 import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
@@ -107,7 +107,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const [trustedSender, setTrustedSender] = useState(false);
   const showImages = allowRemote || trustedSender;
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(cachedChoice);
-  const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const [sysDark, setSysDark] = useState(systemDark);
   const dark = isDark(resolveTheme(themeChoice, sysDark));
   const [sel, setSel] = useState<Selection>({ ids: new Set(), anchor: null });
   const [ctx, setCtx] = useState<null | { x: number; y: number }>(null);
@@ -172,11 +172,15 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
 
   useEffect(() => { applyTheme(themeChoice); }, [themeChoice, sysDark]);
   useEffect(() => {
-    invoke<string>("get_theme").then((t) => { const c = toChoice(t); if (c) setThemeChoice(c); }).catch(() => {});
+    // Inside a host app (QuietByte Office) the first start follows the host's theme and keeps that as the choice.
+    if (isFirstStartInHost()) invoke("set_theme", { theme: "system" }).catch(() => {});
+    else invoke<string>("get_theme").then((t) => { const c = toChoice(t); if (c) setThemeChoice(c); }).catch(() => {});
     const mq = matchMedia("(prefers-color-scheme: dark)");
-    const on = () => setSysDark(mq.matches);
+    const on = () => setSysDark(systemDark());
     mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
+    // The host's theme can change while the page is open: look again when the window comes back.
+    window.addEventListener("focus", on);
+    return () => { mq.removeEventListener("change", on); window.removeEventListener("focus", on); };
   }, []);
   const chooseTheme = (t: ThemeChoice) => { setThemeChoice(t); invoke("set_theme", { theme: t }).catch((e) => flash(String(e))); };
 
@@ -698,7 +702,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
             <Big icon="contacts" label="Contacts" onClick={() => showView("contacts")} accent={view === "contacts"} />
           </Group>
           <Group label="Appearance">
-            <BigMenu icon="appearance" label="Theme" items={[{ id: "system" as ThemeChoice, label: "Match system" }, ...THEMES].map((t) => ({
+            <BigMenu icon="appearance" label="Theme" items={[{ id: "system" as ThemeChoice, label: systemLabel() }, ...THEMES].map((t) => ({
               label: `${themeChoice === t.id ? "✓ " : ""}${t.label}`, onClick: () => chooseTheme(t.id),
             }))} />
             <Stack>

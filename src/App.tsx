@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { APP_NAME } from "./lib/brand";
+import { APP_LOGO, APP_NAME } from "./lib/brand";
 import { invoke, open } from "./lib/bridge";
 import Mailbox from "./Mailbox";
 import AppPasswordForm from "./AppPasswordForm";
 import { DragBar, TrafficLights } from "./WindowControls";
-import { applyTheme, cachedChoice } from "./theme";
+import { applyTheme, cachedChoice, followHostTheme } from "./theme";
 import { SIGN_IN_CANCELLED, adminApproval, useBrowserSignIn } from "./signIn";
 import AdminApproval from "./AdminApproval";
 import { dataFolderFrom } from "./paths";
 import "./App.css";
+import "./suite.css";
 
 type Account = { email: string; display_name: string };
 type SetupState = { ready: boolean; default_dir: string };
@@ -17,6 +18,7 @@ type KeyringStatus = { ok: boolean; message: string; command: string };
 
 // Show the last theme at once; the saved app setting is loaded (and applied) by the mailbox.
 applyTheme(cachedChoice());
+followHostTheme();
 
 function SetupWizard({ defaultDir, onDone }: { defaultDir: string; onDone: () => void }) {
   const [dir, setDir] = useState(defaultDir);
@@ -68,7 +70,7 @@ function Onboard({ children }: { children: React.ReactNode }) {
     <div className="onboard">
       <DragBar><TrafficLights /></DragBar>
       <div className="card">
-        <img className="logo" src="/logo.png" alt="" />
+        <img className="logo" src={APP_LOGO} alt="" />
         {children}
       </div>
     </div>

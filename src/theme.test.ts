@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THEMES, isChoice, isDark, resolveTheme } from "./theme";
+import { THEMES, hostDark, isChoice, isDark, isDarkFor, resolveTheme } from "./theme";
 
 describe("themes", () => {
   it("offers the six themes", () => {
@@ -17,5 +17,31 @@ describe("themes", () => {
   it("rejects old or unknown values", () => {
     expect(isChoice("dark")).toBe(false);
     expect(isChoice("system") && isChoice("lightgrey")).toBe(true);
+  });
+});
+
+describe("host theme (suite style)", () => {
+  const host = (theme: object) => ({ RendererProcessVariable: { theme } });
+  it("reads the host's light or dark theme", () => {
+    expect(hostDark(host({ id: "theme-dark" }))).toBe(true);
+    expect(hostDark(host({ id: "theme-contrast-dark" }))).toBe(true);
+    expect(hostDark(host({ id: "theme-night" }))).toBe(true);
+    expect(hostDark(host({ id: "theme-light" }))).toBe(false);
+    expect(hostDark(host({ id: "theme-classic-light" }))).toBe(false);
+  });
+  it("follows the system when the host does", () => {
+    expect(hostDark(host({ id: "theme-system", system: "dark" }))).toBe(true);
+    expect(hostDark(host({ id: "theme-system", system: "light" }))).toBe(false);
+  });
+  it("prefers an explicit type", () => {
+    expect(hostDark(host({ id: "theme-custom", type: "dark" }))).toBe(true);
+  });
+  it("is null without a host", () => {
+    expect(hostDark({})).toBeNull();
+    expect(hostDark(undefined)).toBeNull();
+  });
+  it("normal builds are not in the suite style", () => {
+    expect(isDarkFor("white", true)).toBe(false);
+    expect(isDarkFor("system", true)).toBe(true);
   });
 });

@@ -11,13 +11,13 @@ import Rules from "./Rules";
 import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt } from "./Ribbon";
 import { ContextMenu, FolderPicker, MenuItem, QuickRule, RuleDialog } from "./ContextMenu";
 import { Selection, bulkFlag, bulkRead, clickSelect, prune, selectAll, single } from "./selection";
-import { THEMES, ThemeChoice, applyTheme, cachedChoice, isChoice, isDark, resolveTheme } from "./theme";
+import { THEMES, ThemeChoice, applyTheme, cachedChoice, isChoice, isDarkFor } from "./theme";
 import { isGmail } from "./accounts";
 import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import { folderRoles } from "./folderIcons";
-import { APP_LOGO, APP_NAME } from "./lib/brand";
+import { APP_LOGO, APP_NAME, SUITE } from "./lib/brand";
 
 type Account = { email: string; display_name: string; provider?: string; rules?: boolean };
 const ALL = "all-inboxes";
@@ -108,7 +108,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const showImages = allowRemote || trustedSender;
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(cachedChoice);
   const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
-  const dark = isDark(resolveTheme(themeChoice, sysDark));
+  const dark = isDarkFor(themeChoice, sysDark);
   const [sel, setSel] = useState<Selection>({ ids: new Set(), anchor: null });
   const [ctx, setCtx] = useState<null | { x: number; y: number }>(null);
   const [picker, setPicker] = useState<null | "move" | "copy">(null);
@@ -631,9 +631,9 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
             <Big icon="contacts" label="Contacts" onClick={() => setView("contacts")} accent={view === "contacts"} />
           </Group>
           <Group label="Appearance">
-            <BigMenu icon="appearance" label="Theme" items={[{ id: "system" as ThemeChoice, label: "Match system" }, ...THEMES].map((t) => ({
+            {!SUITE && <BigMenu icon="appearance" label="Theme" items={[{ id: "system" as ThemeChoice, label: "Match system" }, ...THEMES].map((t) => ({
               label: `${themeChoice === t.id ? "✓ " : ""}${t.label}`, onClick: () => chooseTheme(t.id),
-            }))} />
+            }))} />}
             <Stack>
               <Small icon={darkMail ? "moon" : "sun"} label={darkMail ? "Emails: dark" : "Emails: original"} disabled={!dark} onClick={() => setDarkMail(!darkMail)} title="How email content looks in dark mode" />
             </Stack>

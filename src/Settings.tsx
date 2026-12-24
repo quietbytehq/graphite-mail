@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke, listen, ask, open } from "./lib/bridge";
 import { THEMES, ThemeChoice } from "./theme";
+import { SUITE } from "./lib/brand";
 import AppPasswordForm from "./AppPasswordForm";
 import { Acct, providerLabel } from "./accounts";
 import { SIGN_IN_CANCELLED, adminApproval, useBrowserSignIn } from "./signIn";
@@ -155,6 +156,7 @@ export default function Settings({ accounts, onClose, onAccountsChanged, theme, 
             </div>
           ))}
           <div className="muted" style={{ fontSize: 11, fontWeight: 600, marginTop: 6 }}>APPEARANCE</div>
+          {SUITE ? <div className="muted">Light or dark follows the theme of the app this runs in.</div> :
           <div className="themegrid" role="radiogroup" aria-label="Theme">
             <button role="radio" aria-checked={theme === "system"} className={`themeopt ${theme === "system" ? "on" : ""}`} onClick={() => onTheme("system")}>
               <span className="swatch"><i style={{ background: "#ffffff" }} /><i style={{ background: "#1f1f23" }} /></span>Match system
@@ -164,7 +166,7 @@ export default function Settings({ accounts, onClose, onAccountsChanged, theme, 
                 <span className="swatch">{SWATCH[t.id].map((c, i) => <i key={i} style={{ background: c }} />)}</span>{t.label}
               </button>
             ))}
-          </div>
+          </div>}
           <div className="muted" style={{ fontSize: 11, fontWeight: 600, marginTop: 6 }}>NOTIFICATIONS</div>
           <label className="switchrow">
             <span>Show a desktop notification when new mail arrives in the Inbox</span>

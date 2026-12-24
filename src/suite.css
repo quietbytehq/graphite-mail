@@ -1,0 +1,207 @@
+/* Suite style (VITE_APP_STYLE=suite): the flat look of the ONLYOFFICE-based office suite the app runs in
+   (QuietByte Office), instead of the glassy macOS look. Colours are taken from the suite's start screen; light or
+   dark follows the suite's theme (theme.ts). Only active with <html data-style="suite">, so normal builds are
+   unchanged. */
+:root[data-style="suite"] {
+  --window: #f3f3f3;
+  --wallpaper: #f3f3f3;
+  --glass: #f3f3f3;
+  --glass-border: transparent;
+  --panel: #ffffff;
+  --hover: #e8e8e8;
+  --pressed: #d6d6d6;
+  --selected: #d6d6d6;
+  --selected-text: #222222;
+  --text-primary: #333333;
+  --text-secondary: #777777;
+  --separator: #e1e1e1;
+  --border: #cfcfcf;
+  --accent: #3483db;
+  --on-accent: #ffffff;
+  --danger: #d9534f;
+  --shadow: none;
+  --field: #ffffff;
+  --input-bg: #ffffff;
+  --input-border: #c0c0c0;
+  --input-placeholder: #8a8a8a;
+  --chrome: #f3f3f3;
+  --chrome-text: #333333;
+  --chrome-muted: #777777;
+  --chrome-hover: #e8e8e8;
+  --chrome-active: #d6d6d6;
+  --header: transparent;
+  --header-text: #333333;
+  --header-muted: #777777;
+  --card: #f9f9f9;
+  --navcard: #ffffff;
+  --navcard-hover: #f0f0f0;
+  --navcard-text: #333333;
+  --navcard-muted: #777777;
+  --tabbar: #eaeaea;
+  --heading-font: inherit;
+  font-family: "Open Sans Variable", "Open Sans", "Noto Sans", "Segoe UI", Arial, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+:root[data-style="suite"][data-mode="dark"] {
+  --window: #2a2a2a;
+  --wallpaper: #2a2a2a;
+  --glass: #2a2a2a;
+  --panel: #333333;
+  --hover: #424242;
+  --pressed: #555555;
+  --selected: #555555;
+  --selected-text: #ffffff;
+  --text-primary: #e8e8e8;
+  --text-secondary: #a8a8a8;
+  --separator: #444444;
+  --border: #5a5a5a;
+  --accent: #4a9be8;
+  --on-accent: #ffffff;
+  --field: #3a3a3a;
+  --input-bg: #3a3a3a;
+  --input-border: #666666;
+  --input-placeholder: #9a9a9a;
+  --chrome: #2a2a2a;
+  --chrome-text: #e8e8e8;
+  --chrome-muted: #a8a8a8;
+  --chrome-hover: #3a3a3a;
+  --chrome-active: #4a4a4a;
+  --header-text: #e8e8e8;
+  --header-muted: #a8a8a8;
+  --card: #3a3a3a;
+  --navcard: #333333;
+  --navcard-hover: #3d3d3d;
+  --navcard-text: #e8e8e8;
+  --navcard-muted: #a8a8a8;
+  --tabbar: #232323;
+}
+
+/* No glass, no floating shadows: flat panels on a grey window, soft corners like the start screen. */
+:root[data-style="suite"] body { background: var(--window); }
+:root[data-style="suite"] .sidebar,
+:root[data-style="suite"] .ribbon {
+  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; border: 0;
+}
+:root[data-style="suite"] .shell { padding: 0 8px 8px; gap: 8px; }
+:root[data-style="suite"] .sidebar { border-radius: 0; background: var(--chrome); }
+:root[data-style="suite"] .list,
+:root[data-style="suite"] .reader,
+:root[data-style="suite"] .calendar,
+:root[data-style="suite"] .contacts-only { border-radius: 8px; box-shadow: none; border: 1px solid var(--separator); }
+:root[data-style="suite"] .sidebar .dragbar,
+:root[data-style="suite"] .dragbar { height: 40px; }
+
+/* Buttons and fields: square-ish, thin borders, blue primary button (as on the start screen). */
+:root[data-style="suite"] button {
+  border-radius: 3px; font-weight: 400; background: var(--panel); color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border); padding: 5px 14px; transition: none;
+}
+:root[data-style="suite"] button:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--border); }
+:root[data-style="suite"] button:active { background: var(--pressed); }
+:root[data-style="suite"] button.primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+:root[data-style="suite"] button.primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 88%, #000); }
+:root[data-style="suite"] button.icon,
+:root[data-style="suite"] .rtab,
+:root[data-style="suite"] .rbig,
+:root[data-style="suite"] .rsmall,
+:root[data-style="suite"] .linkish,
+:root[data-style="suite"] .cgroup-head,
+:root[data-style="suite"] .attchip button { box-shadow: none; background: transparent; }
+:root[data-style="suite"] button.icon { border-radius: 3px; }
+:root[data-style="suite"] button.icon:hover { background: var(--hover); }
+:root[data-style="suite"] button.toggled { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--border); }
+:root[data-style="suite"] input,
+:root[data-style="suite"] textarea,
+:root[data-style="suite"] select { border-radius: 3px; }
+:root[data-style="suite"] select { background-color: var(--input-bg); box-shadow: inset 0 0 0 1px var(--input-border); }
+:root[data-style="suite"] input:focus,
+:root[data-style="suite"] textarea:focus { outline: none; border-color: var(--accent); }
+:root[data-style="suite"] .field input { border: 0; }
+:root[data-style="suite"] .list .search input { background: var(--input-bg); }
+
+/* Folders and the two cards in the sidebar */
+:root[data-style="suite"] .folder { border-radius: 4px; font-size: 13px; height: 32px; }
+:root[data-style="suite"] .folder.active { background: var(--chrome-active); font-weight: 600; }
+:root[data-style="suite"] .navcard { border-radius: 8px; border: 1px solid var(--separator); }
+:root[data-style="suite"] .navcard.active { background: var(--chrome-active); }
+:root[data-style="suite"] .sidebar .account { border-top: 1px solid var(--separator); }
+:root[data-style="suite"] .avatar { background: #8a8a8a; }
+
+/* Message list: grey selection with dark text, like lists in the suite */
+:root[data-style="suite"] .msg { border-radius: 4px; }
+:root[data-style="suite"] .msg.active { background: var(--selected); color: var(--selected-text); }
+:root[data-style="suite"] .msg.active .date,
+:root[data-style="suite"] .msg.active .snip { color: var(--text-secondary); }
+:root[data-style="suite"] .msg.active.unread::before { background: var(--accent); }
+:root[data-style="suite"] .toolbar .title b { font-size: 14px; letter-spacing: 0; }
+:root[data-style="suite"] .reader h2 { font-size: 19px; letter-spacing: 0; }
+:root[data-style="suite"] .reader .bodywrap { border-radius: 4px; }
+:root[data-style="suite"] .reader .notice { border-radius: 4px; background: var(--card); border: 1px solid var(--separator); }
+
+/* Ribbon like the editors' toolbar: tabs on the grey bar, the active tab joined to a white toolbar below,
+   flat grey icons with labels, thin dividers between groups. */
+:root[data-style="suite"] .ribbon { border-radius: 0; background: var(--chrome); margin: 0 -8px; }
+:root[data-style="suite"] .ribbon-tabs { height: 34px; padding: 4px 10px 0; gap: 0; align-items: flex-end; }
+:root[data-style="suite"] .rtab {
+  border-radius: 4px 4px 0 0; padding: 6px 14px 7px; font-weight: 400; color: var(--text-primary); font-size: 12.5px;
+}
+:root[data-style="suite"] .rtab:hover { background: var(--chrome-hover); color: var(--text-primary); }
+:root[data-style="suite"] .rtab.on { background: var(--panel); color: var(--text-primary); font-weight: 600; }
+:root[data-style="suite"] .rtab.on::after { display: none; }
+:root[data-style="suite"] .ribbon-body {
+  margin: 0; border-radius: 0; border: 0; border-bottom: 1px solid var(--separator);
+  background: var(--panel); padding: 6px 10px 2px; min-height: 84px;
+}
+:root[data-style="suite"] .rgroup + .rgroup::before { background: var(--separator); top: 8px; bottom: 18px; }
+:root[data-style="suite"] .rgroup-label { font-size: 10.5px; letter-spacing: 0; }
+:root[data-style="suite"] .rbig { border-radius: 3px; font-size: 11px; font-weight: 400; min-width: 58px; gap: 3px; }
+:root[data-style="suite"] .rbig:hover:not(:disabled) { background: var(--hover); }
+:root[data-style="suite"] .rbig:active:not(:disabled) { background: var(--pressed); }
+:root[data-style="suite"] .rbig-ico { background: transparent; color: var(--text-primary); width: 32px; height: 30px; border-radius: 0; }
+:root[data-style="suite"] .rbig.accent .rbig-ico { background: transparent; box-shadow: none; color: var(--accent); }
+:root[data-style="suite"] .rbig:disabled .rbig-ico { background: transparent; }
+:root[data-style="suite"] .rsmall { border-radius: 3px; font-size: 11.5px; }
+:root[data-style="suite"] .rsmall svg,
+:root[data-style="suite"] .rsmall.on svg { color: var(--text-primary); }
+:root[data-style="suite"] .rsmall.on { background: var(--pressed); }
+
+/* Menus, sheets, toasts, cards */
+:root[data-style="suite"] .menu,
+:root[data-style="suite"] .ctxmenu { border-radius: 3px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+:root[data-style="suite"] .ctxmenu div.focus { background: var(--hover); color: var(--text-primary); }
+:root[data-style="suite"] .sheet { border-radius: 6px; box-shadow: 0 6px 24px rgba(0, 0, 0, .2); border: 1px solid var(--border); }
+:root[data-style="suite"] .sheet-backdrop { background: rgba(0, 0, 0, .25); }
+:root[data-style="suite"] .toast { border-radius: 4px; }
+:root[data-style="suite"] .rulecard,
+:root[data-style="suite"] .pickerlist,
+:root[data-style="suite"] .themeopt { border-radius: 4px; }
+:root[data-style="suite"] .pickerlist div.on { background: var(--selected); color: var(--selected-text); }
+:root[data-style="suite"] .attchip,
+:root[data-style="suite"] .seg,
+:root[data-style="suite"] .progress { border-radius: 3px; }
+:root[data-style="suite"] .attchip { background: var(--card); box-shadow: inset 0 0 0 1px var(--separator); }
+:root[data-style="suite"] .chip,
+:root[data-style="suite"] .ev { border-radius: 3px; }
+:root[data-style="suite"] .switch:checked { background: var(--accent); }
+
+/* Welcome and sign-in screens: a plain white card, no blur or big shadow */
+:root[data-style="suite"] .onboard .card {
+  background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none;
+  border: 1px solid var(--separator); border-radius: 10px; box-shadow: none;
+}
+:root[data-style="suite"] .onboard img.logo { width: 72px; height: 72px; filter: none; }
+:root[data-style="suite"] .onboard h1 { font-size: 22px; letter-spacing: 0; }
+:root[data-style="suite"] .onboard .keyring .command { border-radius: 3px; }
+
+/* Thin grey scrollbars as in the suite */
+:root[data-style="suite"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+:root[data-style="suite"] ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; border: 0; }
+:root[data-style="suite"] ::-webkit-scrollbar-track { background: transparent; }
+
+/* Folder icons: plain grey line icons, like the start screen's side bar (the two cards keep their colour). */
+:root[data-style="suite"] .folder .tile,
+:root[data-style="suite"] .with-tile .tile { background: transparent !important; }
+:root[data-style="suite"] .folder .tile svg,
+:root[data-style="suite"] .with-tile .tile svg { stroke: var(--text-primary); stroke-width: 1.7; width: 17px; height: 17px; }
+:root[data-style="suite"] .folder.active .tile svg { stroke: var(--selected-text); }

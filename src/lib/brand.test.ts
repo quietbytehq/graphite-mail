@@ -18,4 +18,12 @@ describe("brand", () => {
     expect(b.APP_NAME).toBe("QuietByte Post");
     expect(b.APP_LOGO).toBe("/quietbyte-post.svg");
   });
+
+  it("uses the normal look unless built for a suite", async () => {
+    vi.stubEnv("VITE_APP_STYLE", "");
+    expect((await import("./brand")).SUITE).toBe(false);
+    vi.resetModules();
+    vi.stubEnv("VITE_APP_STYLE", "suite");
+    expect((await import("./brand")).SUITE).toBe(true);
+  });
 });

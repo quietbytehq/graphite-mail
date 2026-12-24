@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke, listen, ask, open } from "./lib/bridge";
-import { THEMES, ThemeChoice } from "./theme";
+import { THEMES, ThemeChoice, systemLabel } from "./theme";
 import AppPasswordForm from "./AppPasswordForm";
 import { Acct, providerLabel } from "./accounts";
 import { SIGN_IN_CANCELLED, adminApproval, useBrowserSignIn } from "./signIn";
@@ -156,7 +156,7 @@ export default function Settings({ accounts, onClose, onAccountsChanged, theme, 
           <div className="muted" style={{ fontSize: 11, fontWeight: 600, marginTop: 6 }}>APPEARANCE</div>
           <div className="themegrid" role="radiogroup" aria-label="Theme">
             <button role="radio" aria-checked={theme === "system"} className={`themeopt ${theme === "system" ? "on" : ""}`} onClick={() => onTheme("system")}>
-              <span className="swatch"><i style={{ background: "#ffffff" }} /><i style={{ background: "#1e1e1e" }} /></span>Match system
+              <span className="swatch"><i style={{ background: "#ffffff" }} /><i style={{ background: "#1e1e1e" }} /></span>{systemLabel()}
             </button>
             {THEMES.map((t) => (
               <button key={t.id} role="radio" aria-checked={theme === t.id} className={`themeopt ${theme === t.id ? "on" : ""}`} onClick={() => onTheme(t.id)}>

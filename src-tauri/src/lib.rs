@@ -17,6 +17,7 @@ mod migrate;
 mod outbox;
 mod rules;
 mod storage;
+mod suite;
 #[cfg(test)]
 mod security_tests;
 #[cfg(test)]
@@ -286,7 +287,12 @@ async fn list_attachments(message_id: String) -> CmdResult<Vec<attachments::Atta
 }
 
 #[tauri::command]
-async fn open_attachment(app: tauri::AppHandle, id: String) -> CmdResult<()> {
+fn suite_installed() -> bool {
+    commands::suite_installed()
+}
+
+#[tauri::command]
+async fn open_attachment(app: tauri::AppHandle, id: String) -> CmdResult<Option<String>> {
     commands::open_attachment(&TauriHost(app), id).await
 }
 
@@ -463,6 +469,7 @@ pub fn run() {
             set_signature,
             list_attachments,
             open_attachment,
+            suite_installed,
             save_attachment,
             list_rules,
             save_rule,

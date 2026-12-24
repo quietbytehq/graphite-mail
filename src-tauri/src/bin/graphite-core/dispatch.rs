@@ -122,6 +122,7 @@ pub(crate) async fn command(
         async fallible move_data_folder(host_owned, "target");
         async fallible list_attachments("messageId");
         async fallible open_attachment(host_ref, "id");
+        background plain suite_installed();
         async fallible save_attachment("id", "dest");
         background fallible save_draft("draft");
         background fallible list_drafts();

@@ -4,7 +4,7 @@ use crate::auth::{self, Account};
 use crate::host::{Event, Host};
 use crate::{
     attachments, calendar, contacts, drafts, folders, google, images, imap, links, local_contacts,
-    mail, migrate, notify, outbox, rules, storage, sync,
+    mail, migrate, notify, outbox, rules, storage, suite, sync,
 };
 
 pub type CmdResult<T> = Result<T, String>;
@@ -334,11 +334,25 @@ pub async fn list_attachments(message_id: String) -> CmdResult<Vec<attachments::
 }
 
 /// Downloads (if needed) and opens an attachment with the system's default program.
-pub async fn open_attachment(host: &dyn Host, id: String) -> CmdResult<()> {
+/// Opens an attachment: documents, spreadsheets, presentations and PDFs in their QuietByte Office app (returns its
+/// name) when the suite is installed, anything else in the default app (returns None).
+pub async fn open_attachment(host: &dyn Host, id: String) -> CmdResult<Option<String>> {
     let path = attachments::prepare_open(&id)
         .await
         .map_err(|e| e.to_string())?;
-    host.open_path(&path)
+    match suite::open(&path) {
+        Ok(Some(app)) => Ok(Some(app.to_string())),
+        Ok(None) => host.open_path(&path).map(|_| None),
+        Err(e) => {
+            eprintln!("[graphite] QuietByte Office didn't start ({e}); opening in the default app");
+            host.open_path(&path).map(|_| None)
+        }
+    }
+}
+
+/// Whether QuietByte Office is installed, so attachments can show which app opens them.
+pub fn suite_installed() -> bool {
+    suite::installed()
 }
 
 pub async fn save_attachment(id: String, dest: String) -> CmdResult<String> {

@@ -199,3 +199,62 @@ describe("Quoting the message being answered", () => {
     expect(editor().querySelector("[data-sig]")).not.toBeNull(); // the signature can still be swapped
   });
 });
+
+describe("Send later and templates", () => {
+  it("schedules a message for a chosen time and says when it will go", async () => {
+    const sent: unknown[] = [];
+    const onSent = vi.fn();
+    mocked.mockImplementation(async (cmd: string, args?: any) => {
+      if (cmd === "get_signature") return "";
+      if (cmd === "send_mail") { sent.push(args); return true; }
+      return null;
+    });
+    render(<Compose init={{ mode: "new", to: ["ana@corp.com"] }} accounts={[{ email: "me@corp.com", display_name: "Me" }]} onClose={() => {}} onSent={onSent} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send later" }));
+    fireEvent.click(screen.getByText("Tomorrow morning"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const at = (sent[0] as { sendAt: number }).sendAt;
+    const d = new Date(at * 1000);
+    expect([d.getHours(), d.getMinutes()]).toEqual([8, 0]);
+    expect(at).toBeGreaterThan(Date.now() / 1000);
+    expect(onSent).toHaveBeenCalledWith(false, expect.stringMatching(/^Scheduled for .*Graphite needs to be open/));
+  });
+
+  it("sends straight away with no send time", async () => {
+    const sent: any[] = [];
+    mocked.mockImplementation(async (cmd: string, args?: any) => {
+      if (cmd === "get_signature") return "";
+      if (cmd === "send_mail") { sent.push(args); return true; }
+      return null;
+    });
+    render(<Compose init={{ mode: "new", to: ["ana@corp.com"] }} accounts={[{ email: "me@corp.com", display_name: "Me" }]} onClose={() => {}} onSent={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].sendAt).toBeNull();
+  });
+
+  it("inserts a saved template and saves the message as one, without the signature", async () => {
+    const saved: any[] = [];
+    mocked.mockImplementation(async (cmd: string, args?: any) => {
+      if (cmd === "get_signature") return "Faisal";
+      if (cmd === "list_templates") return [{ id: "t1", name: "Thanks", html: "<p>Thank you for your email.</p><script>alert(1)</script>" }];
+      if (cmd === "save_template") { saved.push(args); return { id: "t2", ...args }; }
+      return null;
+    });
+    render(<Compose init={{ mode: "new" }} accounts={[{ email: "me@corp.com", display_name: "Me" }]} onClose={() => {}} onSent={() => {}} />);
+    const editor = document.querySelector(".editor") as HTMLElement;
+    await waitFor(() => expect(editor.querySelector("[data-sig]")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Templates/ }));
+    fireEvent.click(await screen.findByText("Thanks"));
+    expect(editor.textContent).toContain("Thank you for your email.");
+    expect(editor.querySelector("script")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Templates/ }));
+    fireEvent.click(await screen.findByText("Save this message as a template…"));
+    fireEvent.change(screen.getByPlaceholderText(/Template name/), { target: { value: "Reply thanks" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].name).toBe("Reply thanks");
+    expect(saved[0].html).toContain("Thank you for your email.");
+    expect(saved[0].html).not.toContain("Faisal");
+  });
+});

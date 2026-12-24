@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, open as pickFiles } from "./lib/bridge";
 import RecipientInput from "./RecipientInput";
 import { sanitizedFragment } from "./emailHtml";
+import { fmtWhen, laterChoices } from "./later";
+import { NamePrompt, TimePrompt } from "./Ribbon";
+
+type Template = { id: string; name: string; html: string };
 
 export type ComposeInit = {
   mode: "new" | "reply" | "replyAll" | "forward";
@@ -30,7 +34,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const sigBlock = (text: string) => (text.trim() ? `<div data-sig="1">${esc(text.trim())}</div>` : "");
 const valid = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
-export default function Compose({ init, accounts, onClose, onSent, inline }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean) => void; inline?: boolean }) {
+export default function Compose({ init, accounts, onClose, onSent, inline }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean, note?: string) => void; inline?: boolean }) {
   const [from, setFrom] = useState(init.from ?? accounts[0]?.email ?? "");
   const [to, setTo] = useState((init.to ?? []).join(", "));
   const [cc, setCc] = useState((init.cc ?? []).join(", "));
@@ -44,6 +48,10 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
   const [draftId, setDraftId] = useState<string | undefined>(init.draftId);
   const [confirmClose, setConfirmClose] = useState(false);
   const [savedNote, setSavedNote] = useState("");
+  const [menu, setMenu] = useState<"" | "later" | "templates">("");
+  const [picking, setPicking] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [templates, setTemplates] = useState<Template[]>([]);
   const changed = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const touch = () => { changed.current = true; };
@@ -113,7 +121,36 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
     onClose();
   }
 
-  async function send() {
+  const loadTemplates = () => invoke<Template[]>("list_templates").then((t) => setTemplates(t ?? [])).catch(() => {});
+  /** Puts a saved template where the cursor is (or at the top). */
+  function insertTemplate(t: Template) {
+    setMenu("");
+    const ed = body.current;
+    if (!ed) return;
+    ed.focus();
+    const frag = sanitizedFragment(t.html, true);
+    const s = window.getSelection();
+    if (s && s.rangeCount && ed.contains(s.getRangeAt(0).startContainer)) { const r = s.getRangeAt(0); r.deleteContents(); r.insertNode(frag); }
+    else ed.prepend(frag);
+    touch();
+  }
+  /** What you wrote, without the signature and the quoted message. */
+  function ownText(): string {
+    const copy = body.current?.cloneNode(true) as HTMLElement | undefined;
+    if (!copy) return "";
+    copy.querySelectorAll("[data-sig]").forEach((e) => e.remove());
+    const hr = copy.querySelector(":scope > hr");
+    while (hr?.nextSibling) hr.nextSibling.remove();
+    hr?.remove();
+    return copy.innerHTML.trim();
+  }
+  async function saveTemplate(name: string) {
+    setNaming(false);
+    try { await invoke("save_template", { name, html: ownText() }); setSavedNote(`Saved as template "${name}"`); loadTemplates(); }
+    catch (e) { setError(String(e)); }
+  }
+
+  async function send(sendAt?: number) {
     const toList = split(to), ccList = split(cc), bccList = split(bcc);
     const bad = [...toList, ...ccList, ...bccList].filter((e) => !valid(e));
     if (!toList.length && !ccList.length && !bccList.length) return setError("Add at least one recipient.");
@@ -123,9 +160,11 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
       const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${body.current?.innerHTML ?? ""}</div>`;
       const sent = await invoke<boolean>("send_mail", {
         draft: { mode: init.mode, reply_to: init.replyTo ?? null, from: from || null, to: toList, cc: ccList, bcc: bccList, subject, html, attachments: files },
+        sendAt: sendAt ?? null,
       });
       if (draftId) await invoke("delete_draft", { id: draftId }).catch(() => {});
-      onSent(!sent);
+      if (sendAt) onSent(false, `Scheduled for ${fmtWhen(sendAt)}. Graphite needs to be open then to send it.`);
+      else onSent(!sent);
     } catch (e) {
       setError(String(e));
       setSending(false);
@@ -147,7 +186,17 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
         <div className="sheet-bar">
           <button onClick={requestClose}>Cancel</button>
           <b>{subject || "New Message"}</b>
-          <button className="primary" onClick={send} disabled={sending}>{sending ? "Sending…" : "Send"}</button>
+          <span className="sendgroup rmenu-wrap" onMouseLeave={() => setMenu((m) => (m === "later" ? "" : m))}>
+            <button className="primary" onClick={() => send()} disabled={sending}>{sending ? "Sending…" : "Send"}</button>
+            <button className="primary sendlater" disabled={sending} aria-label="Send later" title="Send later" onClick={() => setMenu(menu === "later" ? "" : "later")}>▾</button>
+            {menu === "later" && (
+              <div className="menu rmenu laterlist">
+                <div className="muted menuhead">Send later</div>
+                {laterChoices().map((c) => <div key={c.label} onClick={() => { setMenu(""); send(c.at); }}>{c.label}<span className="muted"> · {fmtWhen(c.at)}</span></div>)}
+                <div onClick={() => { setMenu(""); setPicking(true); }}>Pick a date and time…</div>
+              </div>
+            )}
+          </span>
         </div>
         {accounts.length > 1 && (
           <label className="field"><span>From:</span>
@@ -168,6 +217,16 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
           <button className="icon" onClick={() => cmd("underline")}><u>U</u></button>
           <button className="icon" onClick={() => cmd("insertUnorderedList")}>•</button>
           <span style={{ flex: 1 }} />
+          <span className="rmenu-wrap" onMouseLeave={() => setMenu((m) => (m === "templates" ? "" : m))}>
+            <button onClick={() => { loadTemplates(); setMenu(menu === "templates" ? "" : "templates"); }} title="Insert a saved template, or save this message as one">Templates ▾</button>
+            {menu === "templates" && (
+              <div className="menu rmenu laterlist">
+                {templates.length === 0 && <div className="muted">No templates yet</div>}
+                {templates.map((t) => <div key={t.id} onClick={() => insertTemplate(t)}>{t.name}</div>)}
+                <div className="sep-top" onClick={() => { setMenu(""); setNaming(true); }}>Save this message as a template…</div>
+              </div>
+            )}
+          </span>
           <button onClick={attach} title="Attach files (up to 15 MB in total)">📎 Attach</button>
         </div>
         {files.length > 0 && (
@@ -181,6 +240,8 @@ export default function Compose({ init, accounts, onClose, onSent, inline }: { i
         <div className="editor" contentEditable ref={body} suppressContentEditableWarning onInput={touch} />
         {savedNote && !confirmClose && <div className="muted" style={{ padding: "0 16px 8px", fontSize: 12 }}>{savedNote}</div>}
         {error && <div className="error" style={{ padding: "0 16px 12px" }}>{error}</div>}
+        {picking && <TimePrompt title="Send this message at" confirm="Schedule" onCancel={() => setPicking(false)} onSubmit={(at) => { setPicking(false); send(at); }} />}
+        {naming && <NamePrompt title="Save as template" placeholder="Template name, e.g. Thank you" initial={subject} confirm="Save" onCancel={() => setNaming(false)} onSubmit={(n) => saveTemplate(n)} />}
         {confirmClose && (
           <div className="notice" style={{ margin: "0 16px 14px" }}>
             <span>Save this message as a draft?</span>

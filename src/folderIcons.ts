@@ -4,7 +4,7 @@
 
 export type FolderRole =
   | "inbox" | "allinboxes" | "drafts" | "sent" | "archive" | "deleted" | "junk" | "outbox" | "rss" | "folder" | "syncissues"
-  | "calendar" | "contacts";
+  | "calendar" | "contacts" | "snoozed" | "scheduled";
 
 /** Glyph paths (24x24, stroke only) and tile colours; the same in every theme (white glyphs pass contrast on all). */
 export const TILES: Record<FolderRole, { colour: string; path: string }> = {
@@ -21,6 +21,8 @@ export const TILES: Record<FolderRole, { colour: string; path: string }> = {
   syncissues: { colour: "#5E6878", path: "M20 12a8 8 0 0 1-14 5.3 M4 12a8 8 0 0 1 14-5.3 M18 3v4h-4 M6 21v-4h4" },
   calendar: { colour: "#C9473B", path: "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5 M8 14h2 M14 14h2 M8 17h2" },
   contacts: { colour: "#1E8C74", path: "M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8z M4.5 20a7.5 7.5 0 0 1 15 0" },
+  snoozed: { colour: "#2E8FA3", path: "M12 21a9 9 0 1 0 0-18a9 9 0 1 0 0 18z M12 7v5l3 2" },
+  scheduled: { colour: "#5E7D2A", path: "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5 M12 13v3l2 1.5" },
 };
 
 /** Role names the backend stores in `well_known_name`: Microsoft Graph well-known folders (also used for the Gmail

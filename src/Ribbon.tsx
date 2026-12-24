@@ -1,5 +1,6 @@
 import { ReactNode, useState } from "react";
 import Icon from "./Icon";
+import { fromLocalInput, laterChoices, toLocalInput } from "./later";
 
 export type RibbonTab = "home" | "folder" | "view";
 
@@ -76,9 +77,33 @@ export function BigMenu({ icon, label, disabled, items }: { icon: string; label:
   );
 }
 
+/** Small sheet asking for a date and time in the future (Unix seconds). */
+export function TimePrompt({ title, confirm, onCancel, onSubmit }: { title: string; confirm: string; onCancel: () => void; onSubmit: (at: number) => void }) {
+  const [v, setV] = useState(() => toLocalInput(laterChoices()[0].at));
+  const at = fromLocalInput(v);
+  const past = at !== null && at <= Date.now() / 1000;
+  const go = () => { if (at !== null && !past) onSubmit(at); };
+  return (
+    <div className="sheet-backdrop" onClick={onCancel}>
+      <div className="sheet promptsheet" onClick={(e) => e.stopPropagation()}>
+        <div className="form">
+          <b style={{ fontSize: 15 }}>{title}</b>
+          <input type="datetime-local" autoFocus value={v} onChange={(e) => setV(e.target.value)} aria-label="Date and time"
+            onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") onCancel(); }} />
+          {past && <div className="error">Choose a time in the future.</div>}
+          <div className="prompt-actions">
+            <button onClick={onCancel}>Cancel</button>
+            <button className="primary" disabled={at === null || past} onClick={go}>{confirm}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Small sheet asking for a single text value (folder names etc.), optionally with an account to put it in. */
-export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accounts, defaultAccount }: {
-  title: string; initial?: string; confirm: string; onCancel: () => void; onSubmit: (v: string, account?: string) => void;
+export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accounts, defaultAccount, placeholder = "Folder name" }: {
+  title: string; initial?: string; confirm: string; onCancel: () => void; onSubmit: (v: string, account?: string) => void; placeholder?: string;
   accounts?: { email: string; display_name: string }[]; defaultAccount?: string;
 }) {
   const [v, setV] = useState(initial ?? "");
@@ -96,7 +121,7 @@ export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accoun
               </select>
             </label>
           )}
-          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder="Folder name"
+          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder}
             onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") onCancel(); }} />
           <div className="prompt-actions">
             <button onClick={onCancel}>Cancel</button>

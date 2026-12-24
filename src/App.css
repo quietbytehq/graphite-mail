@@ -599,3 +599,13 @@ input { border-radius: 3px; }
 .toast { border-radius: 4px; }
 .sheet-backdrop { background: rgba(0, 0, 0, .35); }
 .reader iframe { background: #fff; }
+
+/* Send later and templates (compose), snooze menu */
+.sendgroup { display: inline-flex; gap: 1px; position: relative; }
+.sendgroup > .primary:first-child { border-radius: 3px 0 0 3px; }
+.sendgroup > .sendlater { border-radius: 0 3px 3px 0; padding: 6px 8px; }
+.laterlist { right: 0; left: auto; top: 100%; min-width: 270px; }
+.menu .menuhead { font-size: 11px; padding: 4px 10px; }
+.menu .menuhead:hover { background: transparent; color: var(--text-secondary); }
+.menu .sep-top { border-top: 1px solid var(--separator); border-radius: 0; margin-top: 4px; }
+.menu div:hover .muted { color: inherit; }

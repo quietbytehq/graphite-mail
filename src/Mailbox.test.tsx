@@ -256,6 +256,66 @@ describe("Office workspace", () => {
   });
 });
 
+describe("Snooze, scheduled sending and unread first", () => {
+  const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 1, total: 2, parent_remote_id: null, account_email: "me@corp.com" };
+  const m = (id: string, subject: string, is_read: boolean, at: number) => ({ id, subject, sender_name: "Sara", sender_address: "sara@corp.com", snippet: "", received_at: at, is_read, is_flagged: false, has_attachments: false, account_email: "me@corp.com" });
+  beforeEach(() => localStorage.clear());
+
+  it("snoozes the selected message until tomorrow morning and lists it under Snoozed", async () => {
+    const calls: any[] = [];
+    let snoozed: any[] = [];
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: (a: any) => (a.folderId === "snoozed" ? [m("m1", "Term 2 timetable", true, 2)] : [m("m1", "Term 2 timetable", true, 2), m("m2", "Lab booking", true, 1)]),
+      get_message: () => ({ ...m("m1", "Term 2 timetable", true, 2), to_json: null, cc_json: null, body_html: "<p>Hi</p>" }),
+      snooze_message: (a) => { calls.push(a); snoozed = [{ message_id: "m1", until: (a as any).until }]; return null; },
+      list_snoozed: () => snoozed,
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    fireEvent.click(await screen.findByText("Term 2 timetable", { selector: ".subj" }));
+    fireEvent.click(screen.getByRole("button", { name: /Snooze/ }));
+    fireEvent.click(screen.getByText(/^Tomorrow morning/));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].id).toBe("m1");
+    expect(new Date(calls[0].until * 1000).getHours()).toBe(8);
+    await waitFor(() => expect(screen.queryByText("Term 2 timetable", { selector: ".subj" })).toBeNull());
+    const row = await screen.findByText("Snoozed", { selector: ".sidebar .name" });
+    fireEvent.click(row);
+    expect(await screen.findByText("Term 2 timetable", { selector: ".subj" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Unsnooze/ })).toBeTruthy();
+  });
+
+  it("shows scheduled messages and puts one back in Drafts", async () => {
+    let scheduled = [{ seq: 7, send_at: Math.floor(Date.now() / 1000) + 3600, subject: "Budget", to: ["hina@corp.com"], from: "me@corp.com" }];
+    const cancelled: unknown[] = [];
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: () => [],
+      list_scheduled: () => scheduled,
+      cancel_scheduled: (a) => { cancelled.push(a); scheduled = []; return "d1"; },
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "1 scheduled" }));
+    expect(await screen.findByText("Budget")).toBeTruthy();
+    expect(screen.getByText(/To: hina@corp.com/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Drafts" }));
+    await waitFor(() => expect(cancelled).toEqual([{ seq: 7 }]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "1 scheduled" })).toBeNull());
+  });
+
+  it("puts unread mail first when asked, and remembers it", async () => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: () => [m("m1", "Newest, read", true, 3), m("m2", "Older, unread", false, 2), m("m3", "Oldest, read", true, 1)],
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await screen.findByText("Newest, read", { selector: ".subj" });
+    const order = () => Array.from(document.querySelectorAll(".msg .subj")).map((e) => e.textContent);
+    expect(order()).toEqual(["Newest, read", "Older, unread", "Oldest, read"]);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("button", { name: /Unread first/ }));
+    await waitFor(() => expect(order()).toEqual(["Older, unread", "Newest, read", "Oldest, read"]));
+    expect(localStorage.getItem("unreadFirst")).toBe("1");
+  });
+});
+
 describe("Message bodies", () => {
   const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 0, total: 1, parent_remote_id: null, account_email: "me@corp.com" };
   const msg = { id: "m1", subject: "Newsletter", sender_name: "Shop", sender_address: "news@shop.example", snippet: "", received_at: 1, is_read: true, is_flagged: false, has_attachments: false, account_email: "me@corp.com" };

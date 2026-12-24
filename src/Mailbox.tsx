@@ -17,6 +17,7 @@ import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import { folderRoles } from "./folderIcons";
+import { APP_LOGO, APP_NAME } from "./lib/brand";
 
 type Account = { email: string; display_name: string; provider?: string; rules?: boolean };
 const ALL = "all-inboxes";
@@ -498,7 +499,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   return (
     <div className="shell">
       <nav className="sidebar">
-        <DragBar><img src="/logo.png" alt="" className="brand-logo" /><span className="brand-name">Graphite Mail</span></DragBar>
+        <DragBar><img src={APP_LOGO} alt="" className="brand-logo" /><span className="brand-name">{APP_NAME}</span></DragBar>
         <div className="navcards">
           <div role="button" tabIndex={0} aria-pressed={view === "calendar"} className={`navcard ${view === "calendar" ? "active" : ""}`}
             onClick={() => setView("calendar")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setView("calendar"); } }}>

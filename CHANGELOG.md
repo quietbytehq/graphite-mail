@@ -8,6 +8,15 @@
   1.8–1.12 carries over: White, Light Grey, Medium Grey and Colourful become Light; Dark Grey and Black become Dark.
 - Writing a message happens in a tab instead of a floating sheet, so you can go back to your mail and return to it.
 - Plan for the next phases, each working for Microsoft 365 and Gmail: `docs/POST_ROADMAP.md`.
+- **Send later**: the ▾ next to Send schedules a message (later today, tomorrow morning, the weekend, next week, or
+  any date and time). Scheduled messages are listed under Scheduled (side pane and status bar) with Send now and
+  Back to Drafts. They are kept on this computer and go out at the first sync after their time, so the app must be
+  open then. Works the same for Microsoft 365, Outlook.com, Gmail and IMAP.
+- **Snooze**: Home ▸ Snooze hides a message until a chosen time; it then comes back unread (and that syncs). Snoozed
+  mail is listed under Snoozed, with Unsnooze. Kept on this computer, for every kind of account.
+- **Templates**: Templates ▾ in the message editor inserts a saved template where the cursor is, or saves what you
+  wrote (without the signature or quoted message) as a template.
+- **Unread first**: View ▸ Unread first puts unread messages at the top of the list.
 
 ## 1.12.1 — Snap Store
 Packaging only: no changes to mail, calendar or contacts.

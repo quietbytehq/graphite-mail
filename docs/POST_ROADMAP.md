@@ -22,6 +22,8 @@ Branch: `feature/post-workspace`. Each phase is its own pull request. Nothing is
 
 ## Phase 3: everyday mail
 
+Done in the second PR: scheduled send (local, both providers), snooze, templates, unread first. Still to do: HTML signatures per account and conversation view.
+
 | Feature | Microsoft 365 | Gmail | How |
 |---|---|---|---|
 | Scheduled send | yes | yes | Local outbox with a send-at time. Graph's deferred delivery (`PidTagDeferredSendTime`) is used when the computer may be off. Gmail has no send-later API, so for Gmail the app must be running (the UI says so). |

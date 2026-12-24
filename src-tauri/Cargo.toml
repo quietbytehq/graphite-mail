@@ -47,7 +47,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 notify-rust = "4.18.2"
 open = { version = "5.4.4", features = ["shellexecute-on-windows"] }
-mail-parser = "0.11.9"
+mail-parser = "1.0.6"
 mail-builder = "1.0.0"
 futures = "0.3.34"
 mime_guess = "2.0.5"

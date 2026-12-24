@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { APP_NAME } from "./lib/brand";
 import { invoke, listen, ask, open } from "./lib/bridge";
 import { THEMES, ThemeChoice } from "./theme";
 import AppPasswordForm from "./AppPasswordForm";
@@ -81,7 +82,7 @@ export default function Settings({ accounts, onClose, onAccountsChanged, theme, 
 
   async function move() {
     setError(""); setMessage("");
-    const picked = await open({ directory: true, title: "Choose where Graphite Mail should keep your mail" });
+    const picked = await open({ directory: true, title: `Choose where ${APP_NAME} should keep your mail` });
     if (typeof picked !== "string") return;
     const target = dataFolderFrom(picked);
     const yes = await ask(
@@ -176,7 +177,7 @@ export default function Settings({ accounts, onClose, onAccountsChanged, theme, 
             <div>
               <div>{moving.label} <span className="muted">(step {moving.phase} of 7)</span></div>
               <div className="progress"><div style={{ width: `${pct}%` }} /></div>
-              <div className="muted" style={{ fontSize: 12 }}>Please keep Graphite Mail open. Your mail is safe even if the computer switches off.</div>
+              <div className="muted" style={{ fontSize: 12 }}>Please keep {APP_NAME} open. Your mail is safe even if the computer switches off.</div>
             </div>
           ) : (
             <div><button onClick={move}>Move to another folder…</button></div>

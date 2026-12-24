@@ -237,9 +237,10 @@ pub fn send(d: Draft) -> Result<()> {
     send_later(d, None)
 }
 
-/// Queue an outgoing message to go at `send_at` (Unix seconds), or straight away when that is None. A scheduled
-/// message waits in the queue (its `next_retry_at` is the send time) and keeps the original attachment paths, so it
-/// can be put back in Drafts until then.
+/// Queue an outgoing message that Microsoft's server sends at `send_at` (Unix seconds), or straight away when that
+/// is None. Send later is an Office 365 / Outlook.com feature: the message waits in the Outbox on the server, so it
+/// goes out on time even if this computer is off, and deleting it from the Outbox cancels it. Gmail offers nothing
+/// like it to apps, so it is refused for other accounts.
 pub fn send_later(d: Draft, send_at: Option<i64>) -> Result<()> {
     if send_at.is_some_and(|t| t <= now()) {
         anyhow::bail!("Choose a send time in the future.");
@@ -255,6 +256,21 @@ pub fn send_later(d: Draft, send_at: Option<i64>) -> Result<()> {
         .or_else(|| d.from.clone()),
         None => d.from.clone(),
     };
+    let from = from.or_else(auth::active_email);
+    if send_at.is_some() {
+        let provider: Option<String> = storage::with_db(|db| {
+            Ok(db
+                .query_row(
+                    "SELECT COALESCE(provider,'microsoft') FROM accounts WHERE lower(email)=lower(?1)",
+                    [from.as_deref().unwrap_or_default()],
+                    |r| r.get(0),
+                )
+                .optional()?)
+        })?;
+        if provider.is_some_and(|p| p != "microsoft") {
+            anyhow::bail!("Send later works with Microsoft 365 and Outlook.com accounts; Gmail doesn't offer it to apps.");
+        }
+    }
     // Files are copied into the blob store now, so the message can go out later, even offline.
     let files = crate::attachments::prepare_outgoing(&d.attachments)?;
     let entity = d
@@ -264,25 +280,23 @@ pub fn send_later(d: Draft, send_at: Option<i64>) -> Result<()> {
     let mut payload = json!({ "mode": d.mode, "to": d.to, "cc": d.cc, "bcc": d.bcc, "subject": d.subject, "html": d.html, "attachments": files });
     if let Some(t) = send_at {
         payload["send_at"] = json!(t);
-        payload["source_paths"] = json!(d.attachments);
     }
-    storage::with_db(|db| {
-        enqueue_as(db, &entity, "SEND", payload, from.or_else(auth::active_email))?;
-        if let Some(t) = send_at {
-            db.execute("UPDATE offline_mutation_queue SET next_retry_at=?1 WHERE seq_id=?2", params![t, db.last_insert_rowid()])?;
-        }
-        Ok(())
-    })
+    storage::with_db(|db| enqueue_as(db, &entity, "SEND", payload, from))
+}
+
+/// Exchange holds a message with a deferred send time (MAPI PidTagDeferredSendTime, 0x3FEF) in the Outbox and sends
+/// it then. Graph has no field for it, so it goes as a single-value extended property.
+fn deferred_send(p: &Value) -> Option<Value> {
+    let when = chrono::DateTime::from_timestamp(p["send_at"].as_i64()?, 0)?;
+    Some(json!([{ "id": "SystemTime 0x3FEF", "value": when.to_rfc3339_opts(chrono::SecondsFormat::Secs, true) }]))
 }
 
 /// Changes still waiting to go to the server (changes the server turned down are counted separately).
 pub fn pending_count() -> Result<i64> {
     storage::with_db(|db| {
-        // Messages scheduled for later aren't waiting to sync: they are counted by later::scheduled.
         Ok(db.query_row(
-            "SELECT COUNT(*) FROM offline_mutation_queue WHERE failed=0
-               AND (CASE WHEN operation='SEND' AND json_valid(payload_json) THEN COALESCE(json_extract(payload_json,'$.send_at'),0) ELSE 0 END) <= ?1",
-            [now()],
+            "SELECT COUNT(*) FROM offline_mutation_queue WHERE failed=0",
+            [],
             |r| r.get(0),
         )?)
     })
@@ -315,11 +329,8 @@ fn describe(op: &str) -> &'static str {
 /// Everything still in the queue, for the "waiting to sync" details.
 pub fn overview() -> Result<Vec<QueueItem>> {
     storage::with_db(|db| {
-        let mut st = db.prepare(
-            "SELECT seq_id, operation, failed, retry_count, last_error FROM offline_mutation_queue
-             WHERE NOT (failed=0 AND (CASE WHEN operation='SEND' AND json_valid(payload_json) THEN COALESCE(json_extract(payload_json,'$.send_at'),0) ELSE 0 END) > ?1) ORDER BY seq_id",
-        )?;
-        let rows = st.query_map([now()], |r| {
+        let mut st = db.prepare("SELECT seq_id, operation, failed, retry_count, last_error FROM offline_mutation_queue ORDER BY seq_id")?;
+        let rows = st.query_map([], |r| {
             Ok(QueueItem {
                 seq: r.get(0)?,
                 what: describe(&r.get::<_, String>(1)?).into(),
@@ -440,10 +451,13 @@ async fn send_with_files(base: &str, p: &Value, rid: Option<&str>) -> Result<(u1
     use reqwest::Method;
     let fail = |s: u16, v: Value| -> Result<(u16, Value)> { Ok((s, v)) };
     let mode = p["mode"].as_str().unwrap_or("new");
-    let fields = json!({
+    let mut fields = json!({
         "subject": p["subject"], "body": { "contentType": "HTML", "content": p["html"] },
         "toRecipients": recipients(&p["to"]), "ccRecipients": recipients(&p["cc"]), "bccRecipients": recipients(&p["bcc"]),
     });
+    if let Some(d) = deferred_send(p) {
+        fields["singleValueExtendedProperties"] = d;
+    }
     let (s, v) = match (mode, rid) {
         ("new", _) | (_, None) => call(Method::POST, &format!("{base}/me/messages"), Some(fields.clone())).await?,
         (m, Some(r)) => {
@@ -602,10 +616,13 @@ pub async fn replay() -> Result<usize> {
                 send_with_files(&base, p, rid.as_deref()).await
             }
             ("SEND", _) => {
-                let msg = json!({
+                let mut msg = json!({
                     "subject": p["subject"], "body": { "contentType": "HTML", "content": p["html"] },
                     "toRecipients": recipients(&p["to"]), "ccRecipients": recipients(&p["cc"]), "bccRecipients": recipients(&p["bcc"]),
                 });
+                if let Some(d) = deferred_send(p) {
+                    msg["singleValueExtendedProperties"] = d;
+                }
                 match (p["mode"].as_str().unwrap_or("new"), &rid) {
                     ("new", _) | (_, None) => {
                         call(
@@ -930,6 +947,16 @@ mod tests {
         let folder: String = storage::with_db(|db| Ok(db.query_row("SELECT folder_id FROM messages WHERE id='m1'", [], |r| r.get(0))?)).unwrap();
         assert_eq!(folder, "f");
 
+        // Send later: the message goes to Microsoft now, with the time Exchange is to send it.
+        let (url, seen) = fake_graph(vec![202]).await;
+        unsafe { std::env::set_var("GM_TEST_GRAPH", &url) };
+        q("SEND", "new1", json!({ "mode": "new", "to": ["a@x.com"], "cc": [], "subject": "Later", "html": "<p>x</p>", "send_at": 1_798_185_600 }));
+        assert_eq!(replay().await.unwrap(), 1);
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.starts_with("POST /me/sendMail "));
+        let body: Value = serde_json::from_str(req.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["message"]["singleValueExtendedProperties"][0], json!({ "id": "SystemTime 0x3FEF", "value": "2026-12-25T08:00:00Z" }));
+
         // 7. Spam = move to Junk; without a Junk folder it says so instead of guessing.
         assert!(mark_spam("m2").unwrap_err().to_string().contains("no Junk folder"));
         storage::with_db(|db| Ok(db.execute("INSERT INTO folders(id,account_id,remote_id,display_name,well_known_name) VALUES('fj','a','rj','Junk Email','junkemail')", [])?)).unwrap();
@@ -1028,5 +1055,19 @@ mod tests {
         })
         .unwrap();
         assert_eq!(n, 1);
+        // Send later is a Microsoft server feature: refused for a Gmail account (a reply goes from the account that
+        // received the message) and for a time that has passed.
+        storage::with_db(|db| Ok(db.execute("UPDATE accounts SET provider='google' WHERE id='b'", [])?)).unwrap();
+        let later = |reply_to: Option<&str>, at: i64| {
+            send_later(Draft { mode: (if reply_to.is_some() { "reply" } else { "new" }).to_string(), reply_to: reply_to.map(String::from), to: vec!["x@z.com".into()], cc: vec![], bcc: vec![], subject: "Later".into(), html: "hi".into(), from: Some("work@x.com".into()), attachments: vec![] }, Some(at))
+        };
+        assert!(later(None, now() - 60).unwrap_err().to_string().contains("future"));
+        assert!(later(Some("mb"), now() + 3600).unwrap_err().to_string().contains("Microsoft"));
+        later(None, now() + 3600).unwrap();
+        let at: i64 = storage::with_db(|db| {
+            Ok(db.query_row("SELECT json_extract(payload_json,'$.send_at') FROM offline_mutation_queue WHERE json_extract(payload_json,'$.send_at') IS NOT NULL", [], |r| r.get(0))?)
+        })
+        .unwrap();
+        assert!(at > now() + 3500);
     }
 }

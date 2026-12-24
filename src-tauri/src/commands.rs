@@ -3,7 +3,7 @@
 use crate::auth::{self, Account};
 use crate::host::{Event, Host};
 use crate::{
-    attachments, calendar, contacts, drafts, folders, google, images, imap, later, links, local_contacts,
+    attachments, calendar, contacts, drafts, folders, google, images, imap, links, local_contacts,
     mail, migrate, notify, outbox, rules, storage, sync,
 };
 
@@ -282,12 +282,9 @@ pub fn set_theme(theme: String) -> CmdResult<()> {
     notify::set_theme(&theme).map_err(|e| e.to_string())
 }
 
+/// Sends a message, or (Microsoft accounts) hands it to the server to send at `send_at`.
 pub async fn send_mail(draft: outbox::Draft, send_at: Option<i64>) -> CmdResult<bool> {
-    let later = send_at.is_some();
     outbox::send_later(draft, send_at).map_err(|e| e.to_string())?;
-    if later {
-        return Ok(true); // waits in the queue for its time
-    }
     // Try to send right away; if offline it stays queued for the next sync.
     Ok(outbox::replay().await.is_ok())
 }
@@ -369,45 +366,6 @@ pub fn get_signature(email: String) -> String {
 
 pub fn set_signature(email: String, text: String) -> CmdResult<()> {
     drafts::set_signature(&email, &text).map_err(|e| e.to_string())
-}
-
-pub fn snooze_message(id: String, until: i64) -> CmdResult<()> {
-    later::snooze(&id, until).map_err(|e| e.to_string())
-}
-
-pub fn unsnooze_message(id: String) -> CmdResult<()> {
-    later::unsnooze(&id).map_err(|e| e.to_string())
-}
-
-pub fn list_snoozed() -> CmdResult<Vec<later::Snoozed>> {
-    later::snoozed().map_err(|e| e.to_string())
-}
-
-pub fn list_scheduled() -> CmdResult<Vec<later::Scheduled>> {
-    later::scheduled().map_err(|e| e.to_string())
-}
-
-pub async fn send_scheduled_now(seq: i64) -> CmdResult<()> {
-    later::send_now(seq).map_err(|e| e.to_string())?;
-    let _ = outbox::replay().await;
-    Ok(())
-}
-
-/// Stops a scheduled message and puts it back in Drafts; returns the draft's id.
-pub fn cancel_scheduled(seq: i64) -> CmdResult<String> {
-    later::cancel(seq).map_err(|e| e.to_string())
-}
-
-pub fn list_templates() -> Vec<later::Template> {
-    later::templates()
-}
-
-pub fn save_template(name: String, html: String) -> CmdResult<later::Template> {
-    later::save_template(&name, &html).map_err(|e| e.to_string())
-}
-
-pub fn delete_template(id: String) -> CmdResult<()> {
-    later::delete_template(&id).map_err(|e| e.to_string())
 }
 
 pub fn list_rules() -> CmdResult<Vec<rules::RuleView>> {

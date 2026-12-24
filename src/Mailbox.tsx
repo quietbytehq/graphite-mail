@@ -8,8 +8,7 @@ import CalendarView, { Cal } from "./CalendarView";
 import ContactsView from "./ContactsView";
 import Settings from "./Settings";
 import Rules from "./Rules";
-import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt, TimePrompt } from "./Ribbon";
-import { fmtWhen, laterChoices } from "./later";
+import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt } from "./Ribbon";
 import { ContextMenu, FolderPicker, MenuItem, QuickRule, RuleDialog } from "./ContextMenu";
 import { Selection, bulkFlag, bulkRead, clickSelect, prune, selectAll, single } from "./selection";
 import { THEMES, ThemeChoice, applyTheme, cachedChoice, isDark, resolveTheme, toChoice } from "./theme";
@@ -30,8 +29,6 @@ type Msg = {
 type DraftRow = { id: string; mode: ComposeInit["mode"]; reply_to: string | null; from: string | null; to: string; cc: string; bcc?: string; subject: string; html: string; attachments: string[]; updated_at: number };
 type Att = { id: string; name: string; mime: string; size: number; downloaded: boolean };
 type QueueItem = { seq: number; what: string; failed: boolean; tries: number; error: string | null };
-type Scheduled = { seq: number; send_at: number; subject: string; to: string[]; from: string | null };
-const SNOOZED = "snoozed";
 type Detail = Msg & { to_json: string | null; cc_json: string | null; body_html: string | null };
 
 type SyncReport = { messages_changed: number; replay_error: string | null; calendar_error: string | null };
@@ -144,16 +141,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const refreshDrafts = () => invoke<DraftRow[]>("list_drafts").then(setDrafts).catch(() => {});
-  // Snoozed mail and messages scheduled to send later (both kept on this computer, for every kind of account).
-  const [snoozed, setSnoozed] = useState<{ message_id: string; until: number }[]>([]);
-  const [scheduled, setScheduled] = useState<Scheduled[]>([]);
-  const [scheduledOpen, setScheduledOpen] = useState(false);
-  const [snoozePick, setSnoozePick] = useState(false);
-  const refreshLater = () => {
-    invoke<{ message_id: string; until: number }[]>("list_snoozed").then((s) => setSnoozed(s ?? [])).catch(() => {});
-    invoke<Scheduled[]>("list_scheduled").then((s) => setScheduled(s ?? [])).catch(() => {});
-  };
-  // "Unread first": unread messages at the top of the list, newest first within each group.
+  // "Unread first": unread messages at the top of the list, newest first within each group (a display choice only).
   const [unreadFirst, setUnreadFirst] = useState(() => { try { return localStorage.getItem("unreadFirst") === "1"; } catch { return false; } });
   const unreadFirstRef = useRef(unreadFirst);
   unreadFirstRef.current = unreadFirst;
@@ -196,7 +184,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     const firstInbox = f.find((x) => x.well_known === "inbox")?.id ?? f[0]?.id ?? null;
     setFolderId((cur) => {
       if (cur === ALL) return accs.length > 1 ? ALL : firstInbox;
-      if (cur === SNOOZED) return cur;
       if (cur && f.some((x) => x.id === cur)) return cur;
       return accs.length > 1 ? ALL : firstInbox;
     });
@@ -208,10 +195,9 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     if (query.trim()) setMsgs(arrange(await invoke<Msg[]>("search_messages", { query })));
     else if (folderId) setMsgs(arrange(await invoke<Msg[]>("list_messages", { folderId, offset: 0, limit: PAGE })));
     refreshQueue();
-    refreshLater();
   };
 
-  const flash = (t: string) => { setToast(t); setTimeout(() => setToast(""), 2600); };
+  const flash = (t: string, ms = 2600) => { setToast(t); setTimeout(() => setToast(""), ms); };
   const patch = (id: string, p: Partial<Msg>) => {
     setMsgs((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m)));
     setSelected((s) => (s && s.id === id ? { ...s, ...p } : s));
@@ -248,18 +234,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const markFlag = (list: Msg[]) => {
     const flagged = bulkFlag(list);
     return runAll(list.filter((m) => m.is_flagged !== flagged), (m) => invoke("set_flag", { id: m.id, flagged }).then(() => patch(m.id, { is_flagged: flagged })));
-  };
-  const snooze = async (list: Msg[], until: number) => {
-    const done = await runAll(list, (m) => invoke("snooze_message", { id: m.id, until }));
-    removeMany(done);
-    if (done.length) flash(`Snoozed until ${fmtWhen(until)}`);
-    refreshLater();
-  };
-  const unsnooze = async (list: Msg[]) => {
-    const done = await runAll(list, (m) => invoke("unsnooze_message", { id: m.id }));
-    removeMany(done);
-    if (done.length) flash(done.length > 1 ? `${done.length} messages are back` : "The message is back in its folder");
-    refreshLater();
   };
   const toggleUnreadFirst = () => {
     const on = !unreadFirst;
@@ -689,14 +663,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
               <Small icon="flag" label={flagLabel} on={!!targets.length && !bulkFlag(targets)} disabled={!mailTab || !targets.length} onClick={() => markFlag(targets)} />
             </Stack>
           </Group>
-          <Group label="Later">
-            {folderId === SNOOZED && !query
-              ? <Big icon="clock" label="Unsnooze" disabled={!mailTab || !targets.length} onClick={() => unsnooze(targets)} title="Bring it back to its folder now" />
-              : <BigMenu icon="clock" label="Snooze" disabled={!mailTab || !targets.length} items={[
-                  ...laterChoices().map((c) => ({ label: `${c.label} · ${fmtWhen(c.at)}`, onClick: () => snooze(targets, c.at) })),
-                  { label: "Pick a date and time…", onClick: () => setSnoozePick(true) },
-                ]} />}
-          </Group>
           <Group label="Drafts">
             <Big icon="drafts" label={drafts.length ? `Drafts (${drafts.length})` : "Drafts"} onClick={() => { refreshDrafts(); setDraftsOpen(true); }} title="Messages you started but haven't sent" />
           </Group>
@@ -771,20 +737,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
               </React.Fragment>
             ))}
             <div className="section" style={{ padding: "14px 10px 4px" }}>Mailboxes</div>
-            {snoozed.length > 0 && (
-              <div className={`folder ${folderId === SNOOZED && !query && view === "mail" ? "active" : ""}`} onClick={() => { showView("mail"); setQuery(""); setFolderId(SNOOZED); setSelected(null); }} title="Mail you've put off until later">
-                <FolderTile role="snoozed" />
-                <span className="name">Snoozed</span>
-                <span className="count">{snoozed.length}</span>
-              </div>
-            )}
-            {scheduled.length > 0 && (
-              <div className="folder" onClick={() => setScheduledOpen(true)} title="Messages waiting to be sent later">
-                <FolderTile role="scheduled" />
-                <span className="name">Scheduled</span>
-                <span className="count">{scheduled.length}</span>
-              </div>
-            )}
             {multi && (
               <div className={`folder allinboxes ${folderId === ALL && !query && view === "mail" ? "active" : ""}`} onClick={() => { showView("mail"); setQuery(""); setFolderId(ALL); setSelected(null); }}>
                 <FolderTile role="allinboxes" size={26} glyph={16} radius={7} />
@@ -821,8 +773,8 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
         <section className="list">
           <div className="toolbar" data-tauri-drag-region>
             <div className="title" data-tauri-drag-region>
-              <b>{query.startsWith("with:") ? `Mail with ${query.slice(5).split(",").join(", ")}` : query ? "Search" : folderId === ALL ? "All Inboxes" : folderId === SNOOZED ? "Snoozed" : current?.name ?? "Mail"}</b>
-              <span>{query ? `${msgs.length} results` : folderId === SNOOZED ? `${msgs.length} messages · they come back unread` : folderId === ALL ? `${allTotal} messages${allUnread ? `, ${allUnread} unread` : ""}` : current ? `${current.total} messages${current.unread ? `, ${current.unread} unread` : ""}${multi ? ` · ${current.account_email}` : ""}` : ""}</span>
+              <b>{query.startsWith("with:") ? `Mail with ${query.slice(5).split(",").join(", ")}` : query ? "Search" : folderId === ALL ? "All Inboxes" : current?.name ?? "Mail"}</b>
+              <span>{query ? `${msgs.length} results` : folderId === ALL ? `${allTotal} messages${allUnread ? `, ${allUnread} unread` : ""}` : current ? `${current.total} messages${current.unread ? `, ${current.unread} unread` : ""}${multi ? ` · ${current.account_email}` : ""}` : ""}</span>
             </div>
             <button className="icon" onClick={syncNow} disabled={syncing || !online} title="Get new mail"><span className={syncing ? "spin" : ""}><Icon name="refresh" /></span></button>
           </div>
@@ -873,7 +825,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
         {compose && (
           <div className="tabpane" hidden={active !== "compose"}>
             <Compose inline init={compose} accounts={accounts} onClose={() => { closeCompose(); refreshDrafts(); }}
-              onSent={(queued, note) => { closeCompose(); refreshDrafts(); flash(note ?? (queued ? "You're offline – message will send when you reconnect" : "Message sent")); refreshQueue(); refreshLater(); }} />
+              onSent={(queued, note) => { closeCompose(); refreshDrafts(); flash(note ?? (queued ? "You're offline – message will send when you reconnect" : "Message sent"), note ? 7000 : undefined); refreshQueue(); }} />
           </div>
         )}
       </div>
@@ -886,7 +838,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
             {pending > 0 ? `${pending} waiting to sync` : ""}{pending > 0 && rejected > 0 ? " · " : ""}{rejected > 0 ? `${rejected} not accepted` : ""}
           </button>
         )}
-        {scheduled.length > 0 && <button className="linkish" onClick={() => setScheduledOpen(true)} title="Messages waiting to be sent later">{scheduled.length} scheduled</button>}
         <span className="statusbar-spacer" />
         <span className="muted">{dark ? "Dark" : "Light"} theme</span>
         <button className="icon" onClick={() => setSettingsOpen(true)} title="Settings"><Icon name="settings" size={15} /></button>
@@ -909,28 +860,6 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
                 </div>
               ))}
               <div className="muted" style={{ fontSize: 11.5 }}>Drafts are kept on this computer only; they don't appear in the Drafts folder on the server.</div>
-            </div>
-          </div>
-        </div>
-      )}
-      {snoozePick && <TimePrompt title="Snooze until" confirm="Snooze" onCancel={() => setSnoozePick(false)} onSubmit={(at) => { setSnoozePick(false); snooze(targets, at); }} />}
-      {scheduledOpen && (
-        <div className="sheet-backdrop" onClick={() => setScheduledOpen(false)}>
-          <div className="sheet evsheet" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-bar"><span /><b>Scheduled to send</b><button onClick={() => setScheduledOpen(false)}>Close</button></div>
-            <div className="evbody">
-              {scheduled.length === 0 && <div className="muted">Nothing is scheduled.</div>}
-              {scheduled.map((s) => (
-                <div key={s.seq} className="rulecard">
-                  <div className="rulehead"><b>{s.subject || "(no subject)"}</b><span className="muted" style={{ fontSize: 12 }}>{fmtWhen(s.send_at)}</span></div>
-                  <div className="muted" style={{ fontSize: 12.5 }}>To: {s.to.join(", ") || "(Cc/Bcc only)"}{s.from && multi ? ` · from ${s.from}` : ""}</div>
-                  <div className="rowbtns" style={{ marginTop: 6 }}>
-                    <button className="primary" onClick={async () => { try { await invoke("send_scheduled_now", { seq: s.seq }); flash("Sending now"); } catch (e) { flash(String(e)); } refreshLater(); refreshQueue(); }}>Send now</button>
-                    <button onClick={async () => { try { await invoke("cancel_scheduled", { seq: s.seq }); flash("Moved back to Drafts"); refreshDrafts(); } catch (e) { flash(String(e)); } refreshLater(); }}>Back to Drafts</button>
-                  </div>
-                </div>
-              ))}
-              <div className="muted" style={{ fontSize: 11.5 }}>Scheduled messages are kept on this computer and go out at the first sync after their time, so Graphite needs to be open then.</div>
             </div>
           </div>
         </div>

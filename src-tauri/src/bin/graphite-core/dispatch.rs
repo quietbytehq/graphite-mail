@@ -128,15 +128,6 @@ pub(crate) async fn command(
         background fallible delete_draft("id");
         background plain get_signature("email");
         background fallible set_signature("email", "text");
-        background fallible snooze_message("id", "until");
-        background fallible unsnooze_message("id");
-        background fallible list_snoozed();
-        background fallible list_scheduled();
-        async fallible send_scheduled_now("seq");
-        background fallible cancel_scheduled("seq");
-        background plain list_templates();
-        background fallible save_template("name", "html");
-        background fallible delete_template("id");
         background fallible list_rules();
         async fallible save_rule("rule");
         async fallible delete_rule("id");

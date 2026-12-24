@@ -1,5 +1,5 @@
 //! Sister apps: attachments that QuietByte Office edits (documents, spreadsheets, presentations and PDFs) open in its
-//! Write, Ledger, Deck or Proof window when the suite is installed. Anything else, or no suite, opens in the
+//! Write, Ledger, Deck or Proof window when the suite is installed (Linux, and Windows from its installer). Anything else, or no suite, opens in the
 //! computer's default app as before.
 
 use std::path::{Path, PathBuf};
@@ -24,8 +24,19 @@ fn launcher() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("GM_TEST_SUITE") {
         return Some(PathBuf::from(p));
     }
-    let installed = PathBuf::from("/opt/quietbyte-office/quietbyte-office");
-    (cfg!(target_os = "linux") && installed.is_file()).then_some(installed)
+    installed_launcher(std::env::var_os("LOCALAPPDATA").map(PathBuf::from)).filter(|p| p.is_file())
+}
+
+/// Where QuietByte Office puts its launcher: /opt/quietbyte-office on Linux; on Windows its installer's default,
+/// a per-user install in %LOCALAPPDATA%\Programs\QuietByte Office.
+fn installed_launcher(local_app_data: Option<PathBuf>) -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        Some(PathBuf::from("/opt/quietbyte-office/quietbyte-office"))
+    } else if cfg!(windows) {
+        local_app_data.map(|d| d.join("Programs").join("QuietByte Office").join("DesktopEditors.exe"))
+    } else {
+        None
+    }
 }
 
 pub fn installed() -> bool {
@@ -68,6 +79,17 @@ mod tests {
         assert_eq!(app("/t/scan.pdf"), Some("Proof"));
         assert_eq!(app("/t/photo.jpg"), None);
         assert_eq!(app("/t/readme"), None);
+    }
+
+    #[test]
+    fn the_launcher_is_where_the_suite_installs_it() {
+        let found = installed_launcher(Some(PathBuf::from("C:/Users/ana/AppData/Local")));
+        if cfg!(target_os = "linux") {
+            assert_eq!(found, Some(PathBuf::from("/opt/quietbyte-office/quietbyte-office")));
+        } else if cfg!(windows) {
+            assert_eq!(found, Some(PathBuf::from("C:/Users/ana/AppData/Local/Programs/QuietByte Office/DesktopEditors.exe")));
+            assert_eq!(installed_launcher(None), None);
+        }
     }
 
     #[cfg(unix)]

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — office workspace (branch feature/post-workspace)
+## 1.13.0 — office workspace
 - **New look**: an office-suite workspace. Tabs along the top (Mail, Calendar or Contacts, messages opened in their own
   tab, and the message being written), a flat ribbon, Calendar and Contacts as rows in the side pane, a compact list
   above the reader, and a status bar for sync, accounts, queue, theme, Settings and sign out.

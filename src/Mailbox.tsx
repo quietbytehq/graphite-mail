@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, listen, ask, save as saveDialog } from "./lib/bridge";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { DragBar } from "./WindowControls";
+import { TrafficLights } from "./WindowControls";
 import Icon from "./Icon";
 import Compose, { ComposeInit } from "./Compose";
 import CalendarView, { Cal } from "./CalendarView";
@@ -11,7 +11,7 @@ import Rules from "./Rules";
 import { Ribbon, RibbonTab, Group, Big, Small, Stack, BigMenu, NamePrompt } from "./Ribbon";
 import { ContextMenu, FolderPicker, MenuItem, QuickRule, RuleDialog } from "./ContextMenu";
 import { Selection, bulkFlag, bulkRead, clickSelect, prune, selectAll, single } from "./selection";
-import { THEMES, ThemeChoice, applyTheme, cachedChoice, isChoice, isDark, resolveTheme } from "./theme";
+import { THEMES, ThemeChoice, applyTheme, cachedChoice, isDark, resolveTheme, toChoice } from "./theme";
 import { isGmail } from "./accounts";
 import FolderTile from "./FolderTile";
 import MessageFrame from "./MessageFrame";
@@ -117,6 +117,20 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const [darkMail, setDarkMail] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
   const [compose, setCompose] = useState<ComposeInit | null>(null);
+  // Tabs along the top: the workspace (mail, calendar or contacts), messages opened in their own tab, and the message being written.
+  const [msgTabs, setMsgTabs] = useState<{ id: string; title: string; m: Msg }[]>([]);
+  const [active, setActive] = useState<string>("main");
+  const composeRef = useRef<ComposeInit | null>(null);
+  composeRef.current = compose;
+  /** Starts a message in the "New message" tab; one at a time, so nothing typed is ever replaced. */
+  const openCompose = (c: ComposeInit) => {
+    setActive("compose");
+    if (composeRef.current) { flash("Finish or close the message you're writing first."); return; }
+    setCompose(c);
+  };
+  /** Shows mail, calendar or contacts in the workspace tab and brings that tab forward. */
+  const showView = (v: "mail" | "calendar" | "contacts") => { setActive("main"); setView(v); };
+  const closeCompose = () => { setCompose(null); setActive((a) => (a === "compose" ? "main" : a)); };
   const [toast, setToast] = useState("");
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -130,7 +144,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const splitAddr = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
   const openDraft = (d: DraftRow) => {
     setDraftsOpen(false);
-    setCompose({ mode: d.mode, replyTo: d.reply_to ?? undefined, from: d.from ?? undefined, to: splitAddr(d.to), cc: splitAddr(d.cc), bcc: splitAddr(d.bcc ?? ""), subject: d.subject, draftId: d.id, html: d.html, attachments: d.attachments });
+    openCompose({ mode: d.mode, replyTo: d.reply_to ?? undefined, from: d.from ?? undefined, to: splitAddr(d.to), cc: splitAddr(d.cc), bcc: splitAddr(d.bcc ?? ""), subject: d.subject, draftId: d.id, html: d.html, attachments: d.attachments });
   };
   const [tab, setTab] = useState<RibbonTab>("home");
   const [meetingReq, setMeetingReq] = useState<{ teams: boolean; n: number; attendees?: string[]; account?: string }>({ teams: true, n: 0 });
@@ -149,7 +163,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
 
   useEffect(() => { applyTheme(themeChoice); }, [themeChoice, sysDark]);
   useEffect(() => {
-    invoke<string>("get_theme").then((t) => isChoice(t) && setThemeChoice(t)).catch(() => {});
+    invoke<string>("get_theme").then((t) => { const c = toChoice(t); if (c) setThemeChoice(c); }).catch(() => {});
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const on = () => setSysDark(mq.matches);
     mq.addEventListener("change", on);
@@ -187,6 +201,8 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   const removeMany = (ids: string[]) => {
     if (!ids.length) return;
     const gone = new Set(ids);
+    setMsgTabs((t) => t.filter((x) => !gone.has(x.id)));
+    setActive((a) => (gone.has(a) ? "main" : a));
     const idx = msgs.findIndex((m) => gone.has(m.id));
     const rest = msgs.filter((m) => !gone.has(m.id));
     setMsgs(rest);
@@ -278,7 +294,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
 
   const addrs = (json: string | null) => { try { return (JSON.parse(json || "[]") as { address?: string }[]).map((p) => p.address!).filter(Boolean); } catch { return []; } };
   /** The account a brand-new message should come from: the folder you're in, else the open message's account. */
-  const newMail = () => setCompose({ mode: "new", from: folders.find((f) => f.id === folderId)?.account_email ?? selected?.account_email ?? accounts[0]?.email });
+  const newMail = () => openCompose({ mode: "new", from: folders.find((f) => f.id === folderId)?.account_email ?? selected?.account_email ?? accounts[0]?.email });
   const startCompose = (mode: ComposeInit["mode"]) => {
     if (mode === "new" || !selected) return newMail();
     const s = selected;
@@ -286,19 +302,19 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     const header = `On ${new Date(s.received_at * 1000).toLocaleString()}, ${s.sender_name ?? ""} <${s.sender_address ?? ""}> wrote:`; // plain text
     const subj = s.subject ?? "";
     const base = { replyTo: s.id, from: s.account_email, quoteHtml: s.body_html ?? "", quoteHeader: header, quoteImages: showImages };
-    if (mode === "forward") return setCompose({ ...base, mode, subject: /^fw(d)?:/i.test(subj) ? subj : `Fw: ${subj}` });
+    if (mode === "forward") return openCompose({ ...base, mode, subject: /^fw(d)?:/i.test(subj) ? subj : `Fw: ${subj}` });
     const re = /^re:/i.test(subj) ? subj : `Re: ${subj}`;
     const to = [s.sender_address ?? ""].filter(Boolean);
-    if (mode === "reply") return setCompose({ ...base, mode, to, subject: re });
+    if (mode === "reply") return openCompose({ ...base, mode, to, subject: re });
     const others = [...addrs(s.to_json), ...addrs(s.cc_json)].filter((a) => a.toLowerCase() !== me && !to.includes(a));
-    setCompose({ ...base, mode, to, cc: others, subject: re });
+    openCompose({ ...base, mode, to, cc: others, subject: re });
   };
 
   // Keyboard shortcuts (ignored while typing)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (compose || t.tagName === "INPUT" || t.isContentEditable) return;
+      if (active === "compose" || t.tagName === "INPUT" || t.isContentEditable) return;
       if (ctx || picker || ruleInit || settingsOpen || rulesOpen || prompt || t.tagName === "SELECT" || t.tagName === "TEXTAREA") return;
       const idx = selected ? msgs.findIndex((m) => m.id === selected.id) : -1;
       if (view === "mail" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && msgs.length) { e.preventDefault(); setSel(selectAll(msgs.map((m) => m.id))); }
@@ -308,8 +324,8 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
         const r = document.querySelector(".msg.active")?.getBoundingClientRect();
         setCtx({ x: r ? r.left + 40 : 300, y: r ? r.top + r.height / 2 : 200 });
       }
-      else if (e.key === "ArrowDown" && msgs[idx + 1]) { e.preventDefault(); open(msgs[idx + 1]); }
-      else if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); open(msgs[idx - 1]); }
+      else if (active === "main" && e.key === "ArrowDown" && msgs[idx + 1]) { e.preventDefault(); open(msgs[idx + 1]); }
+      else if (active === "main" && e.key === "ArrowUp" && idx > 0) { e.preventDefault(); open(msgs[idx - 1]); }
       else if (e.key === "Delete" && targets.length) del(targets);
       else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "u" && targets.length) markRead(targets);
       else if (!selected || multiSel) { if ((e.ctrlKey || e.metaKey) && e.key === "n") newMail(); }
@@ -346,7 +362,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
       loadFolders(); loadMessages();
     });
     // Links clicked inside an email are handled by the app shell (Rust) and reported here.
-    const un2 = listen<string>("mailto", (e) => setCompose({ mode: "new", to: e.payload ? [e.payload] : [] }));
+    const un2 = listen<string>("mailto", (e) => openCompose({ mode: "new", to: e.payload ? [e.payload] : [] }));
     const un3 = listen<string>("link-failed", () => flash("Couldn't open the link in your web browser."));
     const on = () => setOnline(true), off = () => setOnline(false);
     addEventListener("online", on);
@@ -368,7 +384,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     if (more.length) setMsgs((m) => [...m, ...more]);
   };
 
-  const virt = useVirtualizer({ count: msgs.length, getScrollElement: () => scroller.current, estimateSize: () => 76, overscan: 10 });
+  const virt = useVirtualizer({ count: msgs.length, getScrollElement: () => scroller.current, estimateSize: () => 34, overscan: 10 });
   const items = virt.getVirtualItems();
   useEffect(() => {
     const last = items[items.length - 1];
@@ -476,7 +492,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     { label: "Block sender", icon: "block", onClick: () => blockSenders(targets), disabled: !targets.some((m) => m.sender_address), destructive: true },
     { label: "Mark as spam", icon: "junkemail", onClick: () => markSpam(targets), disabled: inJunk, destructive: true },
   ];
-  const newMeeting = (teams: boolean, attendees?: string[], account?: string) => { setView("calendar"); setMeetingReq((r) => ({ teams, n: r.n + 1, attendees, account })); };
+  const newMeeting = (teams: boolean, attendees?: string[], account?: string) => { showView("calendar"); setMeetingReq((r) => ({ teams, n: r.n + 1, attendees, account })); };
   /** Contacts → Block sender: the same server rule as blocking from a message (future mail goes to Junk). */
   const blockAddress = async (account: string, address: string) => {
     if (!(await ask(`Block ${address}? Their future mail to ${account} goes to Junk.`, { title: "Block sender", kind: "warning", okLabel: "Block", cancelLabel: "Cancel" }))) return;
@@ -488,93 +504,128 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
     setRuleInit({ account, rule: { field: "from", text: address, action: "move", folder: "" } });
   };
   const searchMailWith = (addresses: string[]) => {
-    setView("mail"); setSelected(null); setFolderId(ALL); setQuery(`with:${addresses.join(",")}`);
+    showView("mail"); setSelected(null); setFolderId(ALL); setQuery(`with:${addresses.join(",")}`);
   };
   // A message can only be moved within its own account.
   const moveItems = folderChoices("move").map(({ f, depth }) => ({ label: f.name, indent: depth, icon: <FolderTile role={roles.get(f.id) ?? "folder"} size={20} glyph={13} radius={6} />, onClick: () => moveTo(targets, f) }));
-  const mailTab = view === "mail";
+  // Mail actions work in the workspace's Mail view and in a message's own tab, not while writing.
+  const mailTab = active === "main" ? view === "mail" : active !== "compose";
+  /** Opens a message in its own tab (or goes to its tab if it has one). */
+  const openInTab = (m: Msg) => {
+    setMsgTabs((t) => (t.some((x) => x.id === m.id) ? t : [...t, { id: m.id, title: m.subject || "(no subject)", m }]));
+    setActive(m.id);
+    if (selected?.id !== m.id) open(m);
+  };
+  const goTab = (key: string) => {
+    setActive(key);
+    const t = msgTabs.find((x) => x.id === key);
+    if (t && selected?.id !== t.id) open(t.m);
+  };
+  const closeTab = (key: string) => {
+    setMsgTabs((t) => t.filter((x) => x.id !== key));
+    setActive((a) => (a === key ? "main" : a));
+  };
   const initials = (n?: string | null) => (n || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  const readerEl = (
+    <section className="reader">
+      {multiSel ? (
+        <div className="multisel">
+          <b>{targets.length} messages selected</b>
+          <div className="rowbtns" style={{ justifyContent: "center" }}>
+            <button onClick={() => markRead(targets)}>{markReadLabel}</button>
+            <button onClick={() => markFlag(targets)}>{flagLabel}</button>
+            <button onClick={() => del(targets)}>Delete</button>
+          </div>
+          <span style={{ fontSize: 12 }}>Ctrl+click or Shift+click to change the selection · Esc to clear</span>
+        </div>
+      ) : selected ? (
+        <>
+          <header>
+            <h2>{selected.subject || "(no subject)"}</h2>
+            {active === "main" && <button className="linkish opentab" onClick={() => openInTab(selected)} title="Read this message in its own tab (or double-click it in the list)">Open in its own tab</button>}
+            <div className="sender">
+              <div className="avatar">{initials(selected.sender_name || selected.sender_address)}</div>
+              <div className="meta">
+                <div><b>{selected.sender_name || selected.sender_address}</b> &lt;{selected.sender_address}&gt;</div>
+                {people(selected.to_json) && <div>To: {people(selected.to_json)}</div>}
+                {people(selected.cc_json) && <div>Cc: {people(selected.cc_json)}</div>}
+                {multi && <div><i className="acctdot" style={{ background: colorOf(selected.account_email) }} />Received in {selected.account_email}</div>}
+              </div>
+              <div className="when">{new Date(selected.received_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</div>
+            </div>
+          </header>
+          {atts.length > 0 && (
+            <div className="attrow">
+              {atts.map((a) => (
+                <span key={a.id} className="attchip" title={`${a.name} · ${fmtBytes(a.size)}${a.downloaded ? " · saved for offline" : ""}`}>
+                  <button className="attopen" disabled={attBusy === a.id}
+                    onClick={async () => { setAttBusy(a.id); try { await invoke("open_attachment", { id: a.id }); setAtts((l) => l.map((x) => (x.id === a.id ? { ...x, downloaded: true } : x))); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>
+                    <Icon name="paperclip" size={13} /> <span className="attname">{a.name}</span> <span className="muted">{attBusy === a.id ? "downloading…" : fmtBytes(a.size)}</span>
+                  </button>
+                  <button className="attsave" title="Save a copy…" disabled={attBusy === a.id}
+                    onClick={async () => { const dest = await saveDialog({ defaultPath: a.name, title: "Save attachment" }); if (!dest) return; setAttBusy(a.id); try { const at = await invoke<string>("save_attachment", { id: a.id, dest }); flash(at ? `Saved as ${at}` : "Saved"); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>Save</button>
+                </span>
+              ))}
+            </div>
+          )}
+          {rendered && remoteImages > 0 && !showImages && (
+            <div className="notice imgbar">
+              <span>Images from the internet were blocked to protect your privacy.</span>
+              <span className="imgbar-actions">
+                <button onClick={() => setAllowRemote(true)}>Load images</button>
+                {selected.sender_address && <button onClick={() => trustSender(true)}>Always load from {selected.sender_address}</button>}
+              </span>
+            </div>
+          )}
+          {rendered && remoteImages > 0 && trustedSender && (
+            <div className="notice imgbar">
+              <span>Images from {selected.sender_address} are always loaded.</span>
+              <button onClick={() => trustSender(false)}>Stop loading them</button>
+            </div>
+          )}
+          {rendered ? (
+            <div className="bodywrap">
+              <MessageFrame doc={rendered.doc} title="message" />
+            </div>
+          ) : (
+            <div className="empty">This message hasn't been downloaded for offline reading yet. It will appear after the next sync.</div>
+          )}
+        </>
+      ) : (
+        <div className="empty">No message selected</div>
+      )}
+    </section>
+  );
 
   return (
     <div className="shell">
-      <nav className="sidebar">
-        <DragBar><img src="/logo.png" alt="" className="brand-logo" /><span className="brand-name">Graphite Mail</span></DragBar>
-        <div className="navcards">
-          <div role="button" tabIndex={0} aria-pressed={view === "calendar"} className={`navcard ${view === "calendar" ? "active" : ""}`}
-            onClick={() => setView("calendar")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setView("calendar"); } }}>
-            <FolderTile role="calendar" size={38} glyph={22} radius={10} />
-            <div className="navcard-text">
-              <span className="name" title="All your accounts' calendars together">Master Calendar</span>
-              <span className="sub">All calendars</span>
-            </div>
-          </div>
-          <div role="button" tabIndex={0} aria-pressed={view === "contacts"} className={`navcard ${view === "contacts" ? "active" : ""}`}
-            onClick={() => setView("contacts")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setView("contacts"); } }}>
-            <FolderTile role="contacts" size={38} glyph={22} radius={10} />
-            <div className="navcard-text">
-              <span className="name" title="Your organisation's directory, your contacts, and people you've emailed">Contacts</span>
-              <span className="sub">People and directory</span>
-            </div>
-          </div>
-        </div>
-        <div className="folders">
-          {view === "calendar" && cals.length > 0 && <div className="section" style={{ padding: "6px 10px 4px" }}>My calendars <span style={{ fontWeight: 400 }}>· tick to show</span></div>}
-          {view === "calendar" && cals.map((c, i) => (
-            <React.Fragment key={c.id}>
-            {multi && (i === 0 || cals[i - 1].account_email !== c.account_email) && <div className="muted acct-sub">{accounts.find((a) => a.email.toLowerCase() === c.account_email.toLowerCase())?.display_name ?? c.account_email}</div>}
-            <div className="folder calrow" onClick={() => setView("calendar")} title="Open calendar">
-              <input type="checkbox" checked={!hiddenCals.has(c.id)} style={{ accentColor: c.color }} title="Show or hide this calendar"
-                onClick={(e) => e.stopPropagation()}
-                onChange={() => setHiddenCals((h) => { const n = new Set(h); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} />
-              <span className="name">{c.name}</span>
-            </div>
-            </React.Fragment>
+      <div className="tabstrip" data-tauri-drag-region>
+        <span className="appmark" data-tauri-drag-region><img src="/logo.png" alt="" className="brand-logo" /><span className="brand-name">Graphite Mail</span></span>
+        <div role="tablist" aria-label="Open items" className="doctabs">
+          <button role="tab" aria-selected={active === "main"} className={`doctab ${active === "main" ? "on" : ""}`} onClick={() => goTab("main")}>
+            <Icon name={view === "mail" ? "mail" : view} size={14} /><span className="doctab-name">{view === "mail" ? "Mail" : view === "calendar" ? "Calendar" : "Contacts"}</span>
+          </button>
+          {msgTabs.map((t) => (
+            <span key={t.id} className={`doctab ${active === t.id ? "on" : ""}`}>
+              <button role="tab" aria-selected={active === t.id} className="doctab-open" onClick={() => goTab(t.id)} title={t.title}>
+                <Icon name="read" size={14} /><span className="doctab-name">{t.title}</span>
+              </button>
+              <button className="doctab-x" aria-label={`Close ${t.title}`} title="Close tab" onClick={() => closeTab(t.id)}>×</button>
+            </span>
           ))}
-          <div className="section" style={{ padding: "14px 10px 4px" }}>Mailboxes</div>
-          {multi && (
-            <div className={`folder allinboxes ${folderId === ALL && !query && view === "mail" ? "active" : ""}`} onClick={() => { setView("mail"); setQuery(""); setFolderId(ALL); setSelected(null); }}>
-              <FolderTile role="allinboxes" size={26} glyph={16} radius={7} />
-              <span className="name">All Inboxes</span>
-              {allUnread > 0 && <span className="count">{allUnread}</span>}
-            </div>
+          {compose && (
+            <button role="tab" aria-selected={active === "compose"} className={`doctab ${active === "compose" ? "on" : ""}`} onClick={() => setActive("compose")}>
+              <Icon name="compose" size={14} /><span className="doctab-name">{compose.subject || "New message"}</span>
+            </button>
           )}
-          {groups.map(({ acc, tree }) => {
-            const shut = collapsed.has(acc.email);
-            return (
-              <div key={acc.email} className="acct">
-                <div className="acct-head" onClick={() => setCollapsed((c) => { const n = new Set(c); n.has(acc.email) ? n.delete(acc.email) : n.add(acc.email); return n; })} title={shut ? "Show folders" : "Hide folders"}>
-                  <span className="chev">{shut ? "▸" : "▾"}</span>
-                  <i className="acctdot" style={{ background: colorOf(acc.email) }} />
-                  <span className="acct-name"><b>{acc.display_name}</b><span className="muted">{acc.email}</span></span>
-                </div>
-                {!shut && tree.map(({ f, depth }) => (
-                  <div key={f.id} style={{ paddingLeft: 10 + depth * 22 }} className={`folder ${f.id === folderId && !query && view === "mail" ? "active" : ""}`} onClick={() => { setView("mail"); setQuery(""); setFolderId(f.id); setSelected(null); }}>
-                    <FolderTile role={roles.get(f.id) ?? "folder"} />
-                    <span className="name">{f.name}</span>
-                    {f.unread > 0 && <span className="count">{f.unread}</span>}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-          {!folders.length && <div className="empty">No folders yet</div>}
         </div>
-        <div className="account">
-          <div className="avatar">{multi ? String(accounts.length) : initials(accounts[0]?.display_name ?? _first.display_name)}</div>
-          <div className="who">
-            <div>{multi ? `${accounts.length} accounts` : accounts[0]?.display_name ?? _first.display_name}</div>
-            <div className="muted" title={status}><span className={`dot ${online ? "" : "off"}`} />{online ? status || "Online" : "Offline – saved mail"}</div>
-            {queue.length > 0 && (
-              <div className="muted queue-link" onClick={() => { refreshQueue(); setQueueOpen(true); }} title="See what is waiting">
-                {pending > 0 ? `${pending} waiting to sync` : ""}{pending > 0 && rejected > 0 ? " · " : ""}{rejected > 0 ? `${rejected} not accepted` : ""}
-              </div>
-            )}
-          </div>
-          <button className="icon" onClick={() => setSettingsOpen(true)} title="Settings"><Icon name="settings" /></button>
-          <button className="icon" onClick={async () => { if (await ask(multi ? "Sign out of all accounts? Their downloaded mail is removed from this computer (nothing is deleted on the servers)." : "Sign out? Your downloaded mail is removed from this computer (nothing is deleted on the server).", { title: "Sign out", kind: "warning" })) onSignOut(); }} title={multi ? "Sign out of all accounts" : "Sign out"}><Icon name="signout" /></button>
-        </div>
-      </nav>
-
+        <div className="ribbon-spacer" data-tauri-drag-region />
+        <button className="modeswitch" onClick={() => chooseTheme(dark ? "light" : "dark")} title={dark ? "Switch to the light theme" : "Switch to the dark theme"}>
+          <Icon name={dark ? "sun" : "moon"} size={14} /><span>{dark ? "Light" : "Dark"}</span>
+        </button>
+        <TrafficLights />
+      </div>
       <Ribbon tabs={[{ id: "home", label: "Home" }, { id: "folder", label: "Folder" }, { id: "view", label: "View" }]} active={tab} onTab={setTab}>
         {tab === "home" && <>
           <Group label="New">
@@ -625,9 +676,9 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
         </>}
         {tab === "view" && <>
           <Group label="Show">
-            <Big icon="mail" label="Mail" onClick={() => setView("mail")} accent={view === "mail"} />
-            <Big icon="calendar" label="Calendar" onClick={() => setView("calendar")} accent={view === "calendar"} />
-            <Big icon="contacts" label="Contacts" onClick={() => setView("contacts")} accent={view === "contacts"} />
+            <Big icon="mail" label="Mail" onClick={() => showView("mail")} accent={view === "mail"} />
+            <Big icon="calendar" label="Calendar" onClick={() => showView("calendar")} accent={view === "calendar"} />
+            <Big icon="contacts" label="Contacts" onClick={() => showView("contacts")} accent={view === "contacts"} />
           </Group>
           <Group label="Appearance">
             <BigMenu icon="appearance" label="Theme" items={[{ id: "system" as ThemeChoice, label: "Match system" }, ...THEMES].map((t) => ({
@@ -642,130 +693,139 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
           </Group>
         </>}
       </Ribbon>
-
-      {view === "calendar" && <PaneBoundary><CalendarView calendars={cals} hidden={hiddenCals} onToast={flash} newRequest={meetingReq} /></PaneBoundary>}
-      {view === "contacts" && <PaneBoundary><ContactsView accounts={accounts} onToast={flash} onNewEmail={(to, from) => setCompose({ mode: "new", to, from })}
-        onNewMeeting={(attendees, account) => newMeeting(true, attendees, account)} onSearchMail={searchMailWith} onBlock={blockAddress} onCreateRule={ruleForAddress} /></PaneBoundary>}
-      {view === "mail" && <>
-      <section className="list">
-        <div className="toolbar" data-tauri-drag-region>
-          <div className="title" data-tauri-drag-region>
-            <b>{query.startsWith("with:") ? `Mail with ${query.slice(5).split(",").join(", ")}` : query ? "Search" : folderId === ALL ? "All Inboxes" : current?.name ?? "Mail"}</b>
-            <span>{query ? `${msgs.length} results` : folderId === ALL ? `${allTotal} messages${allUnread ? `, ${allUnread} unread` : ""}` : current ? `${current.total} messages${current.unread ? `, ${current.unread} unread` : ""}${multi ? ` · ${current.account_email}` : ""}` : ""}</span>
+      <div className="workspace">
+        {active === "main" && <>
+        <nav className="sidebar">
+          <div className="navrows">
+            <button type="button" aria-pressed={view === "calendar"} className={`folder navrow ${view === "calendar" ? "active" : ""}`} onClick={() => showView("calendar")}>
+              <FolderTile role="calendar" />
+              <span className="name" title="All your accounts' calendars together">Calendar</span>
+            </button>
+            <button type="button" aria-pressed={view === "contacts"} className={`folder navrow ${view === "contacts" ? "active" : ""}`} onClick={() => showView("contacts")}>
+              <FolderTile role="contacts" />
+              <span className="name" title="Your organisation's directory, your contacts, and people you've emailed">Contacts</span>
+            </button>
           </div>
-          <button className="icon" onClick={syncNow} disabled={syncing || !online} title="Get new mail"><span className={syncing ? "spin" : ""}><Icon name="refresh" /></span></button>
-        </div>
-        <div className="search">
-          <input placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-        <div className={`scroller ${multiSel ? "picking" : ""}`} ref={scroller} aria-multiselectable="true">
-          {msgs.length === 0 ? (
-            <div className="empty">{query ? "No matches" : syncing ? "Downloading mail…" : "No messages"}</div>
-          ) : (
-            <div style={{ height: virt.getTotalSize(), position: "relative" }}>
-              {items.map((v) => {
-                const m = msgs[v.index];
-                return (
-                  <div key={m.id} className={`msg ${m.is_read ? "" : "unread"} ${sel.ids.has(m.id) ? "active" : ""}`} aria-selected={sel.ids.has(m.id)}
-                    style={{ top: v.start }}
-                    onClick={(e) => {
-                      if (e.ctrlKey || e.metaKey || e.shiftKey) setSel((s) => clickSelect(msgs.map((x) => x.id), s, m.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }));
-                      else open(m);
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      if (!sel.ids.has(m.id)) open(m);
-                      setCtx({ x: e.clientX, y: e.clientY });
-                    }}>
-                    <input type="checkbox" className="msgcheck" checked={sel.ids.has(m.id)} aria-label="Select message" tabIndex={-1}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => setSel((s) => clickSelect(msgs.map((x) => x.id), s, m.id, { ctrl: true }))} />
-                    <div className="top">
-                      <span className="from">{multi && (folderId === ALL || query) && <i className="acctdot" style={{ background: colorOf(m.account_email) }} title={m.account_email} />}{m.sender_name || m.sender_address || "(no sender)"}</span>
-                      <span className="date">{m.has_attachments && <Icon name="paperclip" size={12} />}{m.is_flagged && <span style={{ color: "#ff9f0a" }}><Icon name="flag" size={12} /></span>}{fmtDate(m.received_at)}</span>
-                    </div>
-                    <div className="subj">{m.subject || "(no subject)"}</div>
-                    <div className="snip">{m.snippet}</div>
+          <div className="folders">
+            {view === "calendar" && cals.length > 0 && <div className="section" style={{ padding: "6px 10px 4px" }}>My calendars <span style={{ fontWeight: 400 }}>· tick to show</span></div>}
+            {view === "calendar" && cals.map((c, i) => (
+              <React.Fragment key={c.id}>
+              {multi && (i === 0 || cals[i - 1].account_email !== c.account_email) && <div className="muted acct-sub">{accounts.find((a) => a.email.toLowerCase() === c.account_email.toLowerCase())?.display_name ?? c.account_email}</div>}
+              <div className="folder calrow" onClick={() => showView("calendar")} title="Open calendar">
+                <input type="checkbox" checked={!hiddenCals.has(c.id)} style={{ accentColor: c.color }} title="Show or hide this calendar"
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => setHiddenCals((h) => { const n = new Set(h); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} />
+                <span className="name">{c.name}</span>
+              </div>
+              </React.Fragment>
+            ))}
+            <div className="section" style={{ padding: "14px 10px 4px" }}>Mailboxes</div>
+            {multi && (
+              <div className={`folder allinboxes ${folderId === ALL && !query && view === "mail" ? "active" : ""}`} onClick={() => { showView("mail"); setQuery(""); setFolderId(ALL); setSelected(null); }}>
+                <FolderTile role="allinboxes" size={26} glyph={16} radius={7} />
+                <span className="name">All Inboxes</span>
+                {allUnread > 0 && <span className="count">{allUnread}</span>}
+              </div>
+            )}
+            {groups.map(({ acc, tree }) => {
+              const shut = collapsed.has(acc.email);
+              return (
+                <div key={acc.email} className="acct">
+                  <div className="acct-head" onClick={() => setCollapsed((c) => { const n = new Set(c); n.has(acc.email) ? n.delete(acc.email) : n.add(acc.email); return n; })} title={shut ? "Show folders" : "Hide folders"}>
+                    <span className="chev">{shut ? "▸" : "▾"}</span>
+                    <i className="acctdot" style={{ background: colorOf(acc.email) }} />
+                    <span className="acct-name"><b>{acc.display_name}</b><span className="muted">{acc.email}</span></span>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="reader">
-        {multiSel ? (
-          <div className="multisel">
-            <b>{targets.length} messages selected</b>
-            <div className="rowbtns" style={{ justifyContent: "center" }}>
-              <button onClick={() => markRead(targets)}>{markReadLabel}</button>
-              <button onClick={() => markFlag(targets)}>{flagLabel}</button>
-              <button onClick={() => del(targets)}>Delete</button>
-            </div>
-            <span style={{ fontSize: 12 }}>Ctrl+click or Shift+click to change the selection · Esc to clear</span>
-          </div>
-        ) : selected ? (
-          <>
-            <header>
-              <h2>{selected.subject || "(no subject)"}</h2>
-              <div className="sender">
-                <div className="avatar">{initials(selected.sender_name || selected.sender_address)}</div>
-                <div className="meta">
-                  <div><b>{selected.sender_name || selected.sender_address}</b> &lt;{selected.sender_address}&gt;</div>
-                  {people(selected.to_json) && <div>To: {people(selected.to_json)}</div>}
-                  {people(selected.cc_json) && <div>Cc: {people(selected.cc_json)}</div>}
-                  {multi && <div><i className="acctdot" style={{ background: colorOf(selected.account_email) }} />Received in {selected.account_email}</div>}
+                  {!shut && tree.map(({ f, depth }) => (
+                    <div key={f.id} style={{ paddingLeft: 10 + depth * 22 }} className={`folder ${f.id === folderId && !query && view === "mail" ? "active" : ""}`} onClick={() => { showView("mail"); setQuery(""); setFolderId(f.id); setSelected(null); }}>
+                      <FolderTile role={roles.get(f.id) ?? "folder"} />
+                      <span className="name">{f.name}</span>
+                      {f.unread > 0 && <span className="count">{f.unread}</span>}
+                    </div>
+                  ))}
                 </div>
-                <div className="when">{new Date(selected.received_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</div>
-              </div>
-            </header>
-            {atts.length > 0 && (
-              <div className="attrow">
-                {atts.map((a) => (
-                  <span key={a.id} className="attchip" title={`${a.name} · ${fmtBytes(a.size)}${a.downloaded ? " · saved for offline" : ""}`}>
-                    <button className="attopen" disabled={attBusy === a.id}
-                      onClick={async () => { setAttBusy(a.id); try { await invoke("open_attachment", { id: a.id }); setAtts((l) => l.map((x) => (x.id === a.id ? { ...x, downloaded: true } : x))); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>
-                      <Icon name="paperclip" size={13} /> <span className="attname">{a.name}</span> <span className="muted">{attBusy === a.id ? "downloading…" : fmtBytes(a.size)}</span>
-                    </button>
-                    <button className="attsave" title="Save a copy…" disabled={attBusy === a.id}
-                      onClick={async () => { const dest = await saveDialog({ defaultPath: a.name, title: "Save attachment" }); if (!dest) return; setAttBusy(a.id); try { const at = await invoke<string>("save_attachment", { id: a.id, dest }); flash(at ? `Saved as ${at}` : "Saved"); } catch (e) { flash(String(e)); } finally { setAttBusy(""); } }}>Save</button>
-                  </span>
-                ))}
-              </div>
-            )}
-            {rendered && remoteImages > 0 && !showImages && (
-              <div className="notice imgbar">
-                <span>Images from the internet were blocked to protect your privacy.</span>
-                <span className="imgbar-actions">
-                  <button onClick={() => setAllowRemote(true)}>Load images</button>
-                  {selected.sender_address && <button onClick={() => trustSender(true)}>Always load from {selected.sender_address}</button>}
-                </span>
-              </div>
-            )}
-            {rendered && remoteImages > 0 && trustedSender && (
-              <div className="notice imgbar">
-                <span>Images from {selected.sender_address} are always loaded.</span>
-                <button onClick={() => trustSender(false)}>Stop loading them</button>
-              </div>
-            )}
-            {rendered ? (
-              <div className="bodywrap">
-                <MessageFrame doc={rendered.doc} title="message" />
-              </div>
+              );
+            })}
+            {!folders.length && <div className="empty">No folders yet</div>}
+          </div>
+        </nav>
+        {view === "calendar" && <PaneBoundary><CalendarView calendars={cals} hidden={hiddenCals} onToast={flash} newRequest={meetingReq} /></PaneBoundary>}
+        {view === "contacts" && <div className="panerow"><PaneBoundary><ContactsView accounts={accounts} onToast={flash} onNewEmail={(to, from) => openCompose({ mode: "new", to, from })}
+          onNewMeeting={(attendees, account) => newMeeting(true, attendees, account)} onSearchMail={searchMailWith} onBlock={blockAddress} onCreateRule={ruleForAddress} /></PaneBoundary></div>}
+        {view === "mail" && <div className="mailcol">
+        <section className="list">
+          <div className="toolbar" data-tauri-drag-region>
+            <div className="title" data-tauri-drag-region>
+              <b>{query.startsWith("with:") ? `Mail with ${query.slice(5).split(",").join(", ")}` : query ? "Search" : folderId === ALL ? "All Inboxes" : current?.name ?? "Mail"}</b>
+              <span>{query ? `${msgs.length} results` : folderId === ALL ? `${allTotal} messages${allUnread ? `, ${allUnread} unread` : ""}` : current ? `${current.total} messages${current.unread ? `, ${current.unread} unread` : ""}${multi ? ` · ${current.account_email}` : ""}` : ""}</span>
+            </div>
+            <button className="icon" onClick={syncNow} disabled={syncing || !online} title="Get new mail"><span className={syncing ? "spin" : ""}><Icon name="refresh" /></span></button>
+          </div>
+          <div className="search">
+            <input placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <div className={`scroller ${multiSel ? "picking" : ""}`} ref={scroller} aria-multiselectable="true">
+            {msgs.length === 0 ? (
+              <div className="empty">{query ? "No matches" : syncing ? "Downloading mail…" : "No messages"}</div>
             ) : (
-              <div className="empty">This message hasn't been downloaded for offline reading yet. It will appear after the next sync.</div>
+              <div style={{ height: virt.getTotalSize(), position: "relative" }}>
+                {items.map((v) => {
+                  const m = msgs[v.index];
+                  return (
+                    <div key={m.id} className={`msg ${m.is_read ? "" : "unread"} ${sel.ids.has(m.id) ? "active" : ""}`} aria-selected={sel.ids.has(m.id)}
+                      style={{ top: v.start }}
+                      onDoubleClick={() => openInTab(m)}
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) setSel((s) => clickSelect(msgs.map((x) => x.id), s, m.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }));
+                        else open(m);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (!sel.ids.has(m.id)) open(m);
+                        setCtx({ x: e.clientX, y: e.clientY });
+                      }}>
+                      <input type="checkbox" className="msgcheck" checked={sel.ids.has(m.id)} aria-label="Select message" tabIndex={-1}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => setSel((s) => clickSelect(msgs.map((x) => x.id), s, m.id, { ctrl: true }))} />
+                      <div className="top">
+                        <span className="from">{multi && (folderId === ALL || query) && <i className="acctdot" style={{ background: colorOf(m.account_email) }} title={m.account_email} />}{m.sender_name || m.sender_address || "(no sender)"}</span>
+                        <span className="date">{m.has_attachments && <Icon name="paperclip" size={12} />}{m.is_flagged && <span style={{ color: "#ff9f0a" }}><Icon name="flag" size={12} /></span>}{fmtDate(m.received_at)}</span>
+                      </div>
+                      <div className="subj">{m.subject || "(no subject)"}</div>
+                      <div className="snip">{m.snippet}</div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </>
-        ) : (
-          <div className="empty">No message selected</div>
+          </div>
+        </section>
+
+        {readerEl}
+        </div>}
+        </>}
+        {msgTabs.some((t) => t.id === active) && <div className="pageview">{readerEl}</div>}
+        {compose && (
+          <div className="tabpane" hidden={active !== "compose"}>
+            <Compose inline init={compose} accounts={accounts} onClose={() => { closeCompose(); refreshDrafts(); }}
+              onSent={(queued) => { closeCompose(); refreshDrafts(); flash(queued ? "You're offline – message will send when you reconnect" : "Message sent"); refreshQueue(); }} />
+          </div>
         )}
-      </section>
-      </>}
-      {compose && (
-        <Compose init={compose} accounts={accounts} onClose={() => { setCompose(null); refreshDrafts(); }}
-          onSent={(queued) => { setCompose(null); refreshDrafts(); flash(queued ? "You're offline – message will send when you reconnect" : "Message sent"); refreshQueue(); }} />
-      )}
+      </div>
+      <footer className="statusbar">
+        <span className={`dot ${online ? "" : "off"}`} />
+        <span className="status-text" title={status}>{online ? status || "Online" : "Offline – saved mail"}</span>
+        <span className="muted">{multi ? `${accounts.length} accounts` : accounts[0]?.display_name ?? _first.display_name}</span>
+        {queue.length > 0 && (
+          <button className="linkish queue-link" onClick={() => { refreshQueue(); setQueueOpen(true); }} title="See what is waiting">
+            {pending > 0 ? `${pending} waiting to sync` : ""}{pending > 0 && rejected > 0 ? " · " : ""}{rejected > 0 ? `${rejected} not accepted` : ""}
+          </button>
+        )}
+        <span className="statusbar-spacer" />
+        <span className="muted">{dark ? "Dark" : "Light"} theme</span>
+        <button className="icon" onClick={() => setSettingsOpen(true)} title="Settings"><Icon name="settings" size={15} /></button>
+        <button className="icon" onClick={async () => { if (await ask(multi ? "Sign out of all accounts? Their downloaded mail is removed from this computer (nothing is deleted on the servers)." : "Sign out? Your downloaded mail is removed from this computer (nothing is deleted on the server).", { title: "Sign out", kind: "warning" })) onSignOut(); }} title={multi ? "Sign out of all accounts" : "Sign out"}><Icon name="signout" size={15} /></button>
+      </footer>
       {draftsOpen && (
         <div className="sheet-backdrop" onClick={() => setDraftsOpen(false)}>
           <div className="sheet evsheet" onClick={(e) => e.stopPropagation()}>

@@ -1,10 +1,9 @@
 import { ReactNode, useState } from "react";
 import Icon from "./Icon";
-import { TrafficLights } from "./WindowControls";
 
 export type RibbonTab = "home" | "folder" | "view";
 
-/** Outlook-style ribbon: tab strip on top, grouped labelled buttons below. */
+/** Office-style ribbon: tab names on top, grouped labelled buttons below (the window controls sit in the tab strip above). */
 export function Ribbon({ tabs, children, active, onTab }: {
   tabs: { id: RibbonTab; label: string }[];
   active: RibbonTab;
@@ -18,7 +17,6 @@ export function Ribbon({ tabs, children, active, onTab }: {
           <button key={t.id} className={`rtab ${active === t.id ? "on" : ""}`} onClick={() => onTab(t.id)}>{t.label}</button>
         ))}
         <div className="ribbon-spacer" data-tauri-drag-region />
-        <TrafficLights />
       </div>
       <div className="ribbon-body">{children}</div>
     </header>

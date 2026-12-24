@@ -30,7 +30,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const sigBlock = (text: string) => (text.trim() ? `<div data-sig="1">${esc(text.trim())}</div>` : "");
 const valid = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
-export default function Compose({ init, accounts, onClose, onSent }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean) => void }) {
+export default function Compose({ init, accounts, onClose, onSent, inline }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean) => void; inline?: boolean }) {
   const [from, setFrom] = useState(init.from ?? accounts[0]?.email ?? "");
   const [to, setTo] = useState((init.to ?? []).join(", "));
   const [cc, setCc] = useState((init.cc ?? []).join(", "));
@@ -142,8 +142,8 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
   }
 
   return (
-    <div className="sheet-backdrop" onKeyDown={(e) => { if (e.key === "Escape") requestClose(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}>
-      <div className="sheet">
+    <div className={inline ? "compose-pane" : "sheet-backdrop"} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}>
+      <div className={inline ? "sheet inline" : "sheet"}>
         <div className="sheet-bar">
           <button onClick={requestClose}>Cancel</button>
           <b>{subject || "New Message"}</b>

@@ -102,8 +102,8 @@ export function TimePrompt({ title, confirm, onCancel, onSubmit }: { title: stri
 }
 
 /** Small sheet asking for a single text value (folder names etc.), optionally with an account to put it in. */
-export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accounts, defaultAccount, placeholder = "Folder name" }: {
-  title: string; initial?: string; confirm: string; onCancel: () => void; onSubmit: (v: string, account?: string) => void; placeholder?: string;
+export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accounts, defaultAccount }: {
+  title: string; initial?: string; confirm: string; onCancel: () => void; onSubmit: (v: string, account?: string) => void;
   accounts?: { email: string; display_name: string }[]; defaultAccount?: string;
 }) {
   const [v, setV] = useState(initial ?? "");
@@ -121,7 +121,7 @@ export function NamePrompt({ title, initial, confirm, onCancel, onSubmit, accoun
               </select>
             </label>
           )}
-          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder}
+          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder="Folder name"
             onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") onCancel(); }} />
           <div className="prompt-actions">
             <button onClick={onCancel}>Cancel</button>

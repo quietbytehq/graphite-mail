@@ -12,14 +12,10 @@ Branch: `feature/post-workspace`. Nothing is merged or tagged without Faisal.
 - A flat ribbon, Calendar and Contacts as rows in the side pane, a compact list above the reader, and a status bar.
 - Dark (the default) and Light, plus Match system. Older saved themes are mapped to the nearest one.
 
-## Phase 2: links to the office suite (to confirm)
+## Phase 2: links to the office suite
 
-These work on files on the computer rather than on the mailbox, so they need Faisal's OK under the rule above:
-
-- open an attachment in the ONLYOFFICE editors
-- "Send as email" from the editors
-- save an email as PDF
-- mail merge (a Ledger list plus a Write letter, sent through the normal outbox)
+- **Attachments open in the sister apps** (approved, done): documents in Write, spreadsheets and CSV in Ledger, presentations in Deck, PDFs in Proof, each in its own window (`/opt/quietbyte-office/quietbyte-office --force-use-window <file>`). Other files, the snap (which can't see `/opt`; the default app is normally the suite there too) and Windows (until the suite has a Windows build) use the default app.
+- Not approved yet: "Send as email" from the editors, save an email as PDF, mail merge.
 
 ## Phase 3: everyday mail
 

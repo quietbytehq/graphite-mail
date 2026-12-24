@@ -13,6 +13,9 @@
   server and goes out then, even if this computer is off; deleting it from the Outbox cancels it. Not offered for
   Gmail, which has no such feature for apps.
 - **Unread first**: View ▸ Unread first puts unread messages at the top of the list.
+- **Attachments open in the sister apps**: with QuietByte Office installed, documents open in Write, spreadsheets
+  (and CSV) in Ledger, presentations in Deck and PDFs in Proof, each in its own window. The attachment shows the
+  app's name in its colour. Other files, and computers without the suite, use the default app as before.
 
 ## 1.12.1 — Snap Store
 Packaging only: no changes to mail, calendar or contacts.

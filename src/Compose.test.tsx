@@ -199,3 +199,36 @@ describe("Quoting the message being answered", () => {
     expect(editor().querySelector("[data-sig]")).not.toBeNull(); // the signature can still be swapped
   });
 });
+
+describe("Send later (Microsoft accounts)", () => {
+  const capture = () => {
+    const sent: any[] = [];
+    mocked.mockImplementation(async (cmd: string, args?: any) => {
+      if (cmd === "get_signature") return "";
+      if (cmd === "send_mail") { sent.push(args); return true; }
+      return null;
+    });
+    return sent;
+  };
+
+  it("hands the message to Microsoft with the chosen time and says it waits in the Outbox", async () => {
+    const sent = capture();
+    const onSent = vi.fn();
+    render(<Compose init={{ mode: "new", to: ["ana@corp.com"] }} accounts={[{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }]} onClose={() => {}} onSent={onSent} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send later" }));
+    fireEvent.click(screen.getByText("Tomorrow morning"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const d = new Date(sent[0].sendAt * 1000);
+    expect([d.getHours(), d.getMinutes()]).toEqual([8, 0]);
+    expect(onSent).toHaveBeenCalledWith(false, expect.stringMatching(/^Scheduled for .*Outbox on the Microsoft server/));
+  });
+
+  it("isn't offered for a Gmail account, and Send sends straight away", async () => {
+    const sent = capture();
+    render(<Compose init={{ mode: "new", to: ["ana@corp.com"] }} accounts={[{ email: "me@gmail.com", display_name: "Me", provider: "google" }]} onClose={() => {}} onSent={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Send later" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].sendAt).toBeNull();
+  });
+});

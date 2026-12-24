@@ -113,7 +113,7 @@ pub(crate) async fn command(
         async fallible block_sender("id");
         background plain get_theme();
         background fallible set_theme("theme");
-        async fallible send_mail("draft");
+        async fallible send_mail("draft", "sendAt");
         background fallible pending_actions();
         background fallible pending_details();
         async fallible retry_pending();
@@ -122,6 +122,7 @@ pub(crate) async fn command(
         async fallible move_data_folder(host_owned, "target");
         async fallible list_attachments("messageId");
         async fallible open_attachment(host_ref, "id");
+        background plain suite_installed();
         async fallible save_attachment("id", "dest");
         background fallible save_draft("draft");
         background fallible list_drafts();

@@ -1,10 +1,10 @@
 import { ReactNode, useState } from "react";
 import Icon from "./Icon";
-import { TrafficLights } from "./WindowControls";
+import { fromLocalInput, laterChoices, toLocalInput } from "./later";
 
 export type RibbonTab = "home" | "folder" | "view";
 
-/** Outlook-style ribbon: tab strip on top, grouped labelled buttons below. */
+/** Office-style ribbon: tab names on top, grouped labelled buttons below (the window controls sit in the tab strip above). */
 export function Ribbon({ tabs, children, active, onTab }: {
   tabs: { id: RibbonTab; label: string }[];
   active: RibbonTab;
@@ -18,7 +18,6 @@ export function Ribbon({ tabs, children, active, onTab }: {
           <button key={t.id} className={`rtab ${active === t.id ? "on" : ""}`} onClick={() => onTab(t.id)}>{t.label}</button>
         ))}
         <div className="ribbon-spacer" data-tauri-drag-region />
-        <TrafficLights />
       </div>
       <div className="ribbon-body">{children}</div>
     </header>
@@ -75,6 +74,30 @@ export function BigMenu({ icon, label, disabled, items }: { icon: string; label:
         </div>
       )}
     </span>
+  );
+}
+
+/** Small sheet asking for a date and time in the future (Unix seconds). */
+export function TimePrompt({ title, confirm, onCancel, onSubmit }: { title: string; confirm: string; onCancel: () => void; onSubmit: (at: number) => void }) {
+  const [v, setV] = useState(() => toLocalInput(laterChoices()[0].at));
+  const at = fromLocalInput(v);
+  const past = at !== null && at <= Date.now() / 1000;
+  const go = () => { if (at !== null && !past) onSubmit(at); };
+  return (
+    <div className="sheet-backdrop" onClick={onCancel}>
+      <div className="sheet promptsheet" onClick={(e) => e.stopPropagation()}>
+        <div className="form">
+          <b style={{ fontSize: 15 }}>{title}</b>
+          <input type="datetime-local" autoFocus value={v} onChange={(e) => setV(e.target.value)} aria-label="Date and time"
+            onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") onCancel(); }} />
+          {past && <div className="error">Choose a time in the future.</div>}
+          <div className="prompt-actions">
+            <button onClick={onCancel}>Cancel</button>
+            <button className="primary" disabled={at === null || past} onClick={go}>{confirm}</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

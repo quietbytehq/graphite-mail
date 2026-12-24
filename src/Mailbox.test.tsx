@@ -175,22 +175,138 @@ describe("Sidebar tiles and cards", () => {
     expect((await row("Konflikte")).closest(".folder")!.querySelector(".tile")!.getAttribute("data-role")).toBe("syncissues");
   });
 
-  it("shows Master Calendar and Contacts as cards with subtitles, and the active one is marked", async () => {
+  it("lists Calendar and Contacts as rows at the top of the side pane, and the active one is marked", async () => {
     backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], { list_folders: () => FOLDERS });
     render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
-    const cal = screen.getByRole("button", { name: /Master Calendar/ });
-    const people = screen.getByRole("button", { name: /Contacts/ });
-    expect(cal.textContent).toContain("All calendars");
-    expect(people.textContent).toContain("People and directory");
+    const cal = screen.getByRole("button", { name: "Calendar", pressed: false });
+    const people = screen.getByRole("button", { name: "Contacts", pressed: false });
+    expect(cal.closest(".sidebar")).toBeTruthy();
     expect(cal.querySelector(".tile")!.getAttribute("data-role")).toBe("calendar");
     expect(people.querySelector(".tile")!.getAttribute("data-role")).toBe("contacts");
-    expect(cal.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(cal);
     expect(cal.getAttribute("aria-pressed")).toBe("true");
     expect(cal.className).toContain("active");
-    fireEvent.keyDown(people, { key: "Enter" });
+    // The workspace tab is named after what it shows.
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Calendar");
+    fireEvent.click(people);
     expect(people.getAttribute("aria-pressed")).toBe("true");
     expect(cal.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("Office workspace", () => {
+  const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 0, total: 1, parent_remote_id: null, account_email: "me@corp.com" };
+  const msg = { id: "m1", subject: "Term 2 timetable", sender_name: "Sara", sender_address: "sara@corp.com", snippet: "", received_at: 1, is_read: true, is_flagged: false, has_attachments: false, account_email: "me@corp.com" };
+  const withMail = (extra: Record<string, (args?: unknown) => unknown> = {}) => backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+    list_folders: () => [inbox], list_messages: () => [msg], get_message: () => ({ ...msg, to_json: null, cc_json: null, body_html: "<p>Hi</p>" }),
+    get_signature: () => "", ...extra,
+  });
+  beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.theme; });
+
+  it("starts in the dark theme, and the switch in the tab strip changes to light and saves it", async () => {
+    const saved: unknown[] = [];
+    withMail({ get_theme: () => null, set_theme: (a) => { saved.push(a); return null; } });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+    expect(document.documentElement.dataset.mode).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: /Light/ }));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"));
+    expect(saved).toEqual([{ theme: "light" }]);
+    expect(screen.getByText("Light theme")).toBeTruthy();
+  });
+
+  it("keeps an older dark theme dark after the update", async () => {
+    withMail({ get_theme: () => "black" });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith("get_theme"));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+  });
+
+  it("opens a message in its own tab on double-click, and closing the tab goes back to the mail", async () => {
+    withMail();
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    const row = await screen.findByText("Term 2 timetable", { selector: ".subj" });
+    fireEvent.doubleClick(row.closest(".msg")!);
+    const tab = await screen.findByRole("tab", { name: "Term 2 timetable" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".pageview .reader")).toBeTruthy();
+    expect(document.querySelector(".mailcol")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close Term 2 timetable" }));
+    expect(screen.queryByRole("tab", { name: "Term 2 timetable" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Mail" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".mailcol")).toBeTruthy();
+  });
+
+  it("writes a new message in a tab of its own, not over the mail, and keeps it while you read", async () => {
+    withMail();
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await screen.findByText("Term 2 timetable", { selector: ".subj" });
+    fireEvent.click(screen.getByRole("button", { name: "New Email" }));
+    const tab = await screen.findByRole("tab", { name: "New message" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".compose-pane .sheet.inline")).toBeTruthy();
+    expect(document.querySelector(".sheet-backdrop")).toBeNull();
+    // Switching to Mail hides the message being written but keeps it.
+    fireEvent.click(screen.getByRole("tab", { name: "Mail" }));
+    expect(document.querySelector(".mailcol")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "New message" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "New message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "New message" })).toBeNull());
+  });
+});
+
+describe("Unread first", () => {
+  const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 1, total: 3, parent_remote_id: null, account_email: "me@corp.com" };
+  const m = (id: string, subject: string, is_read: boolean, at: number) => ({ id, subject, sender_name: "Sara", sender_address: "sara@corp.com", snippet: "", received_at: at, is_read, is_flagged: false, has_attachments: false, account_email: "me@corp.com" });
+  beforeEach(() => localStorage.clear());
+
+  it("puts unread mail at the top when asked, and remembers it", async () => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: () => [m("m1", "Newest, read", true, 3), m("m2", "Older, unread", false, 2), m("m3", "Oldest, read", true, 1)],
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+    await screen.findByText("Newest, read", { selector: ".subj" });
+    const order = () => Array.from(document.querySelectorAll(".msg .subj")).map((e) => e.textContent);
+    expect(order()).toEqual(["Newest, read", "Older, unread", "Oldest, read"]);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("button", { name: /Unread first/ }));
+    await waitFor(() => expect(order()).toEqual(["Older, unread", "Newest, read", "Oldest, read"]));
+    expect(localStorage.getItem("unreadFirst")).toBe("1");
+  });
+});
+
+describe("Attachments in sister apps", () => {
+  const inbox = { id: "f1", remote_id: "r1", name: "Inbox", well_known: "inbox", unread: 0, total: 1, parent_remote_id: null, account_email: "me@corp.com" };
+  const msg = { id: "m1", subject: "Term 2 timetable", sender_name: "Sara", sender_address: "sara@corp.com", snippet: "", received_at: 1, is_read: true, is_flagged: false, has_attachments: true, account_email: "me@corp.com" };
+  const atts = [{ id: "a1", name: "Timetable.xlsx", size: 48213, content_type: "", downloaded: false }, { id: "a2", name: "photo.jpg", size: 1000, content_type: "", downloaded: false }];
+  const open = (suite: boolean, opened: unknown[]) => {
+    backend([{ email: "me@corp.com", display_name: "Me", provider: "microsoft" }], {
+      list_folders: () => [inbox], list_messages: () => [msg], list_attachments: () => atts, suite_installed: () => suite,
+      get_message: () => ({ ...msg, to_json: null, cc_json: null, body_html: "<p>Hi</p>" }),
+      open_attachment: (a) => { opened.push(a); return (a as any).id === "a1" && suite ? "Ledger" : null; },
+    });
+    render(<Mailbox account={{ email: "me@corp.com", display_name: "Me" }} onSignOut={() => {}} />);
+  };
+
+  it("shows which QuietByte Office app opens each attachment and opens it there", async () => {
+    const opened: unknown[] = [];
+    open(true, opened);
+    fireEvent.click(await screen.findByText("Term 2 timetable", { selector: ".subj" }));
+    const chip = (await screen.findByText("Timetable.xlsx")).closest(".attchip")!;
+    expect(chip.querySelector(".suiteapp")!.textContent).toBe("Ledger");
+    expect(chip.getAttribute("title")).toMatch(/^Open in Ledger/);
+    expect(screen.getByText("photo.jpg").closest(".attchip")!.querySelector(".suiteapp")).toBeNull();
+    fireEvent.click(chip.querySelector(".attopen")!);
+    expect(await screen.findByText("Opening in Ledger")).toBeTruthy();
+    expect(opened).toEqual([{ id: "a1" }]);
+  });
+
+  it("without the suite, shows no app names and opens attachments as before", async () => {
+    open(false, []);
+    fireEvent.click(await screen.findByText("Term 2 timetable", { selector: ".subj" }));
+    const chip = (await screen.findByText("Timetable.xlsx")).closest(".attchip")!;
+    expect(chip.querySelector(".suiteapp")).toBeNull();
   });
 });
 

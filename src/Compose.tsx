@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, open as pickFiles } from "./lib/bridge";
 import RecipientInput from "./RecipientInput";
 import { sanitizedFragment } from "./emailHtml";
+import { fmtWhen, laterChoices } from "./later";
+import { TimePrompt } from "./Ribbon";
 
 export type ComposeInit = {
   mode: "new" | "reply" | "replyAll" | "forward";
@@ -23,14 +25,14 @@ export type ComposeInit = {
   html?: string;
   attachments?: string[];
 };
-type Acct = { email: string; display_name: string };
+type Acct = { email: string; display_name: string; provider?: string };
 
 const split = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
 const sigBlock = (text: string) => (text.trim() ? `<div data-sig="1">${esc(text.trim())}</div>` : "");
 const valid = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
-export default function Compose({ init, accounts, onClose, onSent }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean) => void }) {
+export default function Compose({ init, accounts, onClose, onSent, inline }: { init: ComposeInit; accounts: Acct[]; onClose: () => void; onSent: (queued: boolean, note?: string) => void; inline?: boolean }) {
   const [from, setFrom] = useState(init.from ?? accounts[0]?.email ?? "");
   const [to, setTo] = useState((init.to ?? []).join(", "));
   const [cc, setCc] = useState((init.cc ?? []).join(", "));
@@ -44,6 +46,8 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
   const [draftId, setDraftId] = useState<string | undefined>(init.draftId);
   const [confirmClose, setConfirmClose] = useState(false);
   const [savedNote, setSavedNote] = useState("");
+  const [laterOpen, setLaterOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const changed = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const touch = () => { changed.current = true; };
@@ -113,7 +117,11 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
     onClose();
   }
 
-  async function send() {
+  // Send later is an Office 365 / Outlook.com feature (the server holds the message), so only Microsoft accounts offer it.
+  const fromAcct = accounts.find((a) => a.email.toLowerCase() === (from || "").toLowerCase()) ?? (accounts.length === 1 ? accounts[0] : undefined);
+  const canSendLater = !!fromAcct && (!fromAcct.provider || fromAcct.provider === "microsoft");
+
+  async function send(sendAt?: number) {
     const toList = split(to), ccList = split(cc), bccList = split(bcc);
     const bad = [...toList, ...ccList, ...bccList].filter((e) => !valid(e));
     if (!toList.length && !ccList.length && !bccList.length) return setError("Add at least one recipient.");
@@ -123,9 +131,13 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
       const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${body.current?.innerHTML ?? ""}</div>`;
       const sent = await invoke<boolean>("send_mail", {
         draft: { mode: init.mode, reply_to: init.replyTo ?? null, from: from || null, to: toList, cc: ccList, bcc: bccList, subject, html, attachments: files },
+        sendAt: sendAt ?? null,
       });
       if (draftId) await invoke("delete_draft", { id: draftId }).catch(() => {});
-      onSent(!sent);
+      if (sendAt) onSent(!sent, sent
+        ? `Scheduled for ${fmtWhen(sendAt)}. It waits in your Outbox on the Microsoft server and goes out then, even if this computer is off. To cancel it, delete it from the Outbox.`
+        : `You're offline. The message goes to your Outbox when you reconnect and is sent at ${fmtWhen(sendAt)}.`);
+      else onSent(!sent);
     } catch (e) {
       setError(String(e));
       setSending(false);
@@ -142,12 +154,22 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
   }
 
   return (
-    <div className="sheet-backdrop" onKeyDown={(e) => { if (e.key === "Escape") requestClose(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}>
-      <div className="sheet">
+    <div className={inline ? "compose-pane" : "sheet-backdrop"} onKeyDown={(e) => { if (e.key === "Escape") requestClose(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}>
+      <div className={inline ? "sheet inline" : "sheet"}>
         <div className="sheet-bar">
           <button onClick={requestClose}>Cancel</button>
           <b>{subject || "New Message"}</b>
-          <button className="primary" onClick={send} disabled={sending}>{sending ? "Sending…" : "Send"}</button>
+          <span className="sendgroup rmenu-wrap" onMouseLeave={() => setLaterOpen(false)}>
+            <button className="primary" onClick={() => send()} disabled={sending}>{sending ? "Sending…" : "Send"}</button>
+            {canSendLater && <button className="primary sendlater" disabled={sending} aria-label="Send later" title="Send later (Microsoft 365 and Outlook.com)" onClick={() => setLaterOpen(!laterOpen)}>▾</button>}
+            {laterOpen && canSendLater && (
+              <div className="menu rmenu laterlist">
+                <div className="muted menuhead">Send later</div>
+                {laterChoices().map((c) => <div key={c.label} onClick={() => { setLaterOpen(false); send(c.at); }}>{c.label}<span className="muted"> · {fmtWhen(c.at)}</span></div>)}
+                <div onClick={() => { setLaterOpen(false); setPicking(true); }}>Pick a date and time…</div>
+              </div>
+            )}
+          </span>
         </div>
         {accounts.length > 1 && (
           <label className="field"><span>From:</span>
@@ -181,6 +203,7 @@ export default function Compose({ init, accounts, onClose, onSent }: { init: Com
         <div className="editor" contentEditable ref={body} suppressContentEditableWarning onInput={touch} />
         {savedNote && !confirmClose && <div className="muted" style={{ padding: "0 16px 8px", fontSize: 12 }}>{savedNote}</div>}
         {error && <div className="error" style={{ padding: "0 16px 12px" }}>{error}</div>}
+        {picking && <TimePrompt title="Send this message at" confirm="Schedule" onCancel={() => setPicking(false)} onSubmit={(at) => { setPicking(false); send(at); }} />}
         {confirmClose && (
           <div className="notice" style={{ margin: "0 16px 14px" }}>
             <span>Save this message as a draft?</span>

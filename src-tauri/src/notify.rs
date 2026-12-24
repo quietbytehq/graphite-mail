@@ -26,11 +26,25 @@ pub fn set_setting(key: &str, value: &str) -> Result<()> {
     })
 }
 
-/// Colour themes the UI offers ("system" follows the desktop's light/dark choice).
-pub const THEMES: [&str; 7] = ["system", "white", "lightgrey", "mediumgrey", "darkgrey", "black", "colourful"];
+/// Colour themes the UI offers ("system" follows the desktop's light/dark choice). Dark is what a new install shows.
+pub const THEMES: [&str; 3] = ["system", "dark", "light"];
+pub const DEFAULT_THEME: &str = "dark";
+
+/// The six themes of 1.8 to 1.12, mapped to the nearest of today's two.
+fn from_old_theme(t: &str) -> Option<&'static str> {
+    match t {
+        "white" | "lightgrey" | "mediumgrey" | "colourful" => Some("light"),
+        "darkgrey" | "black" => Some("dark"),
+        _ => None,
+    }
+}
 
 pub fn theme() -> String {
-    get_setting("theme").filter(|t| THEMES.contains(&t.as_str())).unwrap_or_else(|| "system".into())
+    match get_setting("theme") {
+        Some(t) if THEMES.contains(&t.as_str()) => t,
+        Some(t) => from_old_theme(&t).unwrap_or(DEFAULT_THEME).into(),
+        None => DEFAULT_THEME.into(),
+    }
 }
 
 pub fn set_theme(theme: &str) -> Result<()> {
@@ -133,13 +147,20 @@ mod tests {
         assert_eq!(collect_new().unwrap(), vec![NewMail { sender: "Bob".into(), subject: "Hello".into() }]);
         assert!(collect_new().unwrap().is_empty()); // nothing announced twice
 
-        // the theme is kept in app settings; unknown values are refused, a damaged one falls back to the system's
-        assert_eq!(theme(), "system");
-        set_theme("colourful").unwrap();
-        assert_eq!(theme(), "colourful");
+        // the theme is kept in app settings: dark until chosen, unknown values refused, older themes mapped, a damaged one dark
+        assert_eq!(theme(), "dark");
+        set_theme("light").unwrap();
+        assert_eq!(theme(), "light");
         assert!(set_theme("neon").is_err());
-        assert_eq!(theme(), "colourful");
-        set_setting("theme", "dark").unwrap(); // the old Light/Dark value
+        assert!(set_theme("colourful").is_err()); // only today's names can be saved
+        assert_eq!(theme(), "light");
+        set_theme("system").unwrap();
         assert_eq!(theme(), "system");
+        set_setting("theme", "colourful").unwrap(); // saved by 1.12
+        assert_eq!(theme(), "light");
+        set_setting("theme", "black").unwrap();
+        assert_eq!(theme(), "dark");
+        set_setting("theme", "neon").unwrap();
+        assert_eq!(theme(), "dark");
     }
 }

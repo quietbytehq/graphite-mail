@@ -1,6 +1,6 @@
 [package]
 name = "graphite-mail"
-version = "1.12.1"
+version = "1.13.0"
 description = "Offline-first Microsoft 365 and Gmail mail & calendar client for Linux and Windows"
 authors = ["Faisal Gillani"]
 edition = "2024"

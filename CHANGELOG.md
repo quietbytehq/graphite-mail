@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Security**: libraries with known vulnerabilities updated. `npm audit`: 0 (was 8: 3 critical, 4 high, 1 moderate),
+  including DOMPurify 3.5.2, which cleans the HTML of incoming mail. Rust: rusqlite 0.44 (bundled SQLite fix),
+  lettre 0.11.26, rustls-webpki 0.103.17, cookie, url, serde_json, webpki-root-certs. Test tools: vitest 5, jsdom 31.
+
 ## 1.13.0 — office workspace
 - **New look**: an office-suite workspace. Tabs along the top (Mail, Calendar or Contacts, messages opened in their own
   tab, and the message being written), a flat ribbon, Calendar and Contacts as rows in the side pane, a compact list

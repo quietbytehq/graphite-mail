@@ -30,7 +30,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.53.3", features = ["full"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "form", "query"] }
-rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Secrets: Secret Service (GNOME Keyring / KWallet) on Linux, Credential Manager on Windows. Each feature only builds on its platform.
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "windows-native"] }
 uuid = { version = "1.28.0", features = ["v4"] }

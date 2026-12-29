@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { APP_LOGO, APP_NAME } from "./lib/brand";
 import { invoke, open } from "./lib/bridge";
 import Mailbox from "./Mailbox";
 import AppPasswordForm from "./AppPasswordForm";
@@ -22,7 +23,7 @@ function SetupWizard({ defaultDir, onDone }: { defaultDir: string; onDone: () =>
   const [error, setError] = useState("");
 
   async function browse() {
-    const picked = await open({ directory: true, defaultPath: dir, title: "Choose where Graphite Mail stores your mail" });
+    const picked = await open({ directory: true, defaultPath: dir, title: `Choose where ${APP_NAME} stores your mail` });
     if (typeof picked === "string") setDir(dataFolderFrom(picked));
   }
 
@@ -38,7 +39,7 @@ function SetupWizard({ defaultDir, onDone }: { defaultDir: string; onDone: () =>
 
   return (
     <Onboard>
-      <h1>Welcome to Graphite Mail</h1>
+      <h1>Welcome to {APP_NAME}</h1>
       <p className="muted">Choose where your offline mail and calendar will be stored. You can move it later.</p>
       <div className="row">
         <input value={dir} onChange={(e) => setDir(e.target.value)} />
@@ -67,7 +68,7 @@ function Onboard({ children }: { children: React.ReactNode }) {
     <div className="onboard">
       <DragBar><TrafficLights /></DragBar>
       <div className="card">
-        <img className="logo" src="/logo.png" alt="" />
+        <img className="logo" src={APP_LOGO} alt="" />
         {children}
       </div>
     </div>
@@ -117,14 +118,14 @@ export default function App() {
   if (account) return <Mailbox account={account} onSignOut={signOut} />;
   if (appPassword) return (
     <Onboard>
-      <h1>Graphite Mail</h1>
+      <h1>{APP_NAME}</h1>
       <AppPasswordForm onAdded={setAccount} onCancel={() => { setNote(""); setAppPassword(false); }} />
     </Onboard>
   );
 
   return (
     <Onboard>
-      <h1>Graphite Mail</h1>
+      <h1>{APP_NAME}</h1>
       <p className="muted">Offline-first mail &amp; calendar for Microsoft 365 and Gmail.</p>
       {keyring && <KeyringNotice status={keyring} onRetry={checkKeyring} />}
       <div className="row" style={{ justifyContent: "center" }}>

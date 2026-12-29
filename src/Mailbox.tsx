@@ -18,6 +18,7 @@ import MessageFrame from "./MessageFrame";
 import { buildDoc } from "./emailHtml";
 import { folderRoles } from "./folderIcons";
 import { takeMailtoParam } from "./lib/mailto";
+import { APP_LOGO, APP_NAME } from "./lib/brand";
 import { suiteApp } from "./suite";
 
 type Account = { email: string; display_name: string; provider?: string; rules?: boolean };
@@ -622,7 +623,7 @@ export default function Mailbox({ account: _first, onSignOut }: { account: Accou
   return (
     <div className="shell">
       <div className="tabstrip" data-tauri-drag-region>
-        <span className="appmark" data-tauri-drag-region><img src="/logo.png" alt="" className="brand-logo" /><span className="brand-name">Graphite Mail</span></span>
+        <span className="appmark" data-tauri-drag-region><img src={APP_LOGO} alt="" className="brand-logo" /><span className="brand-name">{APP_NAME}</span></span>
         <div role="tablist" aria-label="Open items" className="doctabs">
           <button role="tab" aria-selected={active === "main"} className={`doctab ${active === "main" ? "on" : ""}`} onClick={() => goTab("main")}>
             <Icon name={view === "mail" ? "mail" : view} size={14} /><span className="doctab-name">{view === "mail" ? "Mail" : view === "calendar" ? "Calendar" : "Contacts"}</span>

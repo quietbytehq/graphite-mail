@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { APP_NAME } from "./lib/brand";
 import Icon from "./Icon";
 import { initialFocus, placeMenu, placeSubmenu, stepItem } from "./menu";
 import FolderTile from "./FolderTile";
@@ -183,7 +184,7 @@ export function RuleDialog({ init, folders, busy, error, onSave, onCancel }: {
               </select>
             </label>
           )}
-          <div className="muted" style={{ fontSize: 12 }}>The rule is saved on the server, so it also works while Graphite Mail is closed. Edit it later under Rules.</div>
+          <div className="muted" style={{ fontSize: 12 }}>The rule is saved on the server, so it also works while {APP_NAME} is closed. Edit it later under Rules.</div>
           {error && <div className="error">{error}</div>}
           <div className="prompt-actions">
             <button onClick={onCancel}>Cancel</button>

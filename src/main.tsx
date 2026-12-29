@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { invoke } from "./lib/bridge";
+import { APP_NAME } from "./lib/brand";
+
+document.title = APP_NAME;
 
 const report = (m: string) => { try { invoke("log_js", { message: m }); } catch { /* ignore */ } };
 window.addEventListener("error", (e) => report(`${e.message} @ ${e.filename}:${e.lineno}`));

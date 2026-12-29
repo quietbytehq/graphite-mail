@@ -1,3 +1,7 @@
+// Windows release builds run without a console window: graphite-core is a background service that QuietByte Office
+// starts at sign-in. Debug builds keep the console for development. Messages to stderr go nowhere then.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod auth;
 mod dialogs;
 mod dispatch;

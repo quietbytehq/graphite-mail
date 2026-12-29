@@ -106,6 +106,9 @@ export function framePolicy(allowRemote: boolean) {
   return `default-src 'none'; img-src data:${allowRemote ? " https:" : ""}; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'`;
 }
 
+/** The page colour behind a dark email: white inverted at 0.9, so the sheet and the page look the same. */
+export const DARK_PAGE = "#1a1a1a";
+
 /** The full document for the email frame (`srcdoc`), and how many remote resources were held back. */
 export function buildDoc(html: string, allowRemote: boolean, dark: boolean) {
   const { root, blocked } = clean(html, { allowRemote }, true);
@@ -113,7 +116,12 @@ export function buildDoc(html: string, allowRemote: boolean, dark: boolean) {
   const body = root.querySelector("body");
   // Only the email's style sheets come from its head (title etc. are of no use in a frame).
   const styles = head ? [...head.querySelectorAll("style")].map((s) => s.outerHTML).join("") : "";
-  const darkCss = dark ? "html{filter:invert(.9) hue-rotate(180deg);background:#fff} img,video,picture{filter:invert(1) hue-rotate(180deg)}" : "";
+  // Dark emails: the body (not the root) is inverted, on a white sheet of its own over a dark page. Older Chromium
+  // engines, such as the one inside QuietByte Office's editors, paint the root background outside a root filter,
+  // which left light text on a white page.
+  const darkCss = dark
+    ? `html{background:${DARK_PAGE}} body{filter:invert(.9) hue-rotate(180deg);background:#fff;color:#000;margin:0;padding:16px 20px;min-height:100vh;box-sizing:border-box} img,video,picture{filter:invert(1) hue-rotate(180deg)}`
+    : "";
   const doc =
     `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${framePolicy(allowRemote)}">` +
     `<style>body{font-family:system-ui,sans-serif;font-size:14px;margin:16px 20px;word-wrap:break-word} ${darkCss}</style>${styles}</head>` +

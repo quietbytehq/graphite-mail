@@ -1,10 +1,26 @@
 # Changelog
 
-## Unreleased
+## 1.13.1 — security updates and Tauri 2.13
 - **Security**: libraries with known vulnerabilities updated. `npm audit`: 0 (was 8: 3 critical, 4 high, 1 moderate),
   including DOMPurify 3.5.2, which cleans the HTML of incoming mail. Rust: rusqlite 0.44 (bundled SQLite fix),
   lettre 0.11.26, rustls-webpki 0.103.17, cookie, url, serde_json, webpki-root-certs,
   and zbus 5.19.2 (D-Bus; RUSTSEC-2026-0724, published 26 Dec). Test tools: vitest 5, jsdom 31.
+- **Tauri 2.13** and a newer Linux window and web view layer (GTK bindings 0.19, glib 0.22, WebKitGTK bindings 3.1).
+  This fixes the glib 0.18 unsoundness (GHSA-wrw7-89jp-8q8g) and a crash when no X11 display can be opened (tao 0.38).
+  The notifications library now uses zbus 6.11.1 (RUSTSEC-2026-0724, RUSTSEC-2026-0740). The dialog and notification
+  plugins are updated on both sides, so the app and its page use matching versions.
+- **Inside QuietByte Office** (Graphite Core serving the suite's Post tab):
+  - light/dark follows the office suite (Match system reads "Match the office suite"); a theme you pick still wins;
+  - dark emails are readable in the suite's older Chromium engine;
+  - the window buttons are hidden, since the suite has its own;
+  - a `?mailto=` in the page address starts a new message;
+  - the product name and logo can be set when building (`VITE_APP_NAME`, `VITE_APP_LOGO`); messages about the
+    registered Microsoft app keep "Graphite Mail", the name an administrator sees.
+- **Windows**: attachments open in QuietByte Office there too (found at its installer's default location), and
+  Graphite Core starts without a console window.
+- Housekeeping: CI builds Graphite Core and the web page for Windows and Linux whenever the Rust code changes; GitHub
+  Actions updated (checkout 7, setup-node 7, cache 6, upload-artifact 7, download-artifact 8); Graphite Core's file
+  dialogs use rfd 0.18, the same copy as Tauri's dialog plugin.
 
 ## 1.13.0 — office workspace
 - **New look**: an office-suite workspace. Tabs along the top (Mail, Calendar or Contacts, messages opened in their own

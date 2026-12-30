@@ -4,7 +4,7 @@
  * scripts/send-test-mails.py) goes through the same code the reader uses, and nothing in the result may run or load.
  */
 import { describe, expect, it } from "vitest";
-import { FRAME_SANDBOX, buildDoc, framePolicy, safeLink, sanitizedFragment } from "./emailHtml";
+import { DARK_PAGE, FRAME_SANDBOX, buildDoc, framePolicy, safeLink, sanitizedFragment } from "./emailHtml";
 
 const FIXTURES = import.meta.glob("../test-fixtures/hostile-mail/*.html", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const fixture = (name: string) => FIXTURES[Object.keys(FIXTURES).find((k) => k.includes(name))!];
@@ -47,6 +47,20 @@ function dangers(d: Document, allowRemote = false): string[] {
   }
   return out;
 }
+
+describe("dark emails", () => {
+  it("invert the body on its own white sheet over a dark page, not the root", () => {
+    const { doc } = buildDoc("<p>Hello</p>", false, true);
+    const css = parse(doc).querySelector("style")!.textContent!;
+    expect(css).toContain(`html{background:${DARK_PAGE}}`);
+    expect(css).toMatch(/body\{filter:invert\(\.9\) hue-rotate\(180deg\);background:#fff;color:#000/);
+    expect(css).not.toMatch(/html\{filter/);
+    expect(css).toContain("img,video,picture{filter:invert(1) hue-rotate(180deg)}");
+  });
+  it("are unchanged in light mode", () => {
+    expect(buildDoc("<p>Hello</p>", false, false).doc).not.toContain("invert");
+  });
+});
 
 describe("hostile email fixtures", () => {
   it("has every fixture", () => {

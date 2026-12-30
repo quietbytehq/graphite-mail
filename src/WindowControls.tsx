@@ -10,6 +10,9 @@ const win = () => {
 
 /** Window buttons for the frameless window, top-right like Ubuntu: minimise, maximise, close. */
 export function TrafficLights() {
+  // No native window when served by Graphite Core (browser or embedded, e.g. a tab inside
+  // QuietByte Office): the host app owns the window, so these buttons would do nothing.
+  if (!win()) return null;
   return (
     <div className="traffic">
       <span className="min" title="Minimise" onClick={() => win()?.minimize()}>−</span>

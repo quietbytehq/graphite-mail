@@ -1,0 +1,100 @@
+# Builds graphite-core (Graphite Mail's local web service, used by QuietByte Office for its Mail tab) together with
+# the web UI, for Windows and Linux, and keeps them as downloadable artifacts. Runs on pull requests that touch the
+# app, on version tags, and on demand (Actions → "Graphite Core builds" → Run workflow), where a host app's product
+# name can be built in, e.g. "QuietByte Post". No Google client secret is involved.
+name: Graphite Core builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Product name built into the web UI (empty = Graphite Mail)"
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/graphite-core.yml"
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  core:
+    name: graphite-core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            exe: graphite-core.exe
+            artifact: graphite-core-windows-x64
+          - os: ubuntu-22.04
+            exe: graphite-core
+            artifact: graphite-core-linux-x64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: NASM (needed by aws-lc-sys on Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm -y --no-progress
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Cargo cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ runner.os }}-cargo-core-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: No Google secret file in the checkout
+        shell: bash
+        run: test ! -f src-tauri/google_oauth.json
+      - run: npm ci
+      - name: Web UI
+        shell: bash
+        env:
+          VITE_APP_NAME: ${{ inputs.app_name }}
+        run: npm run build
+      - name: graphite-core (release)
+        working-directory: src-tauri
+        run: cargo build --release --bin graphite-core
+      - name: Quick start check
+        shell: bash
+        run: |
+          mkdir -p out/${{ matrix.artifact }}
+          cp src-tauri/target/release/${{ matrix.exe }} out/${{ matrix.artifact }}/
+          cp -r dist out/${{ matrix.artifact }}/dist
+          cd out/${{ matrix.artifact }}
+          mkdir -p cfg run && chmod 700 run || true
+          export XDG_CONFIG_HOME="$PWD/cfg" XDG_RUNTIME_DIR="$PWD/run" APPDATA="$PWD/cfg" LOCALAPPDATA="$PWD/cfg"
+          ./${{ matrix.exe }} > core.log 2>&1 &
+          CORE=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:47610/health && break; sleep 1; done
+          echo
+          curl -fsS -o /dev/null -w "web UI: HTTP %{http_code}\n" http://127.0.0.1:47610/
+          kill $CORE 2>/dev/null || true; sleep 2
+          rm -rf cfg run core.log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/${{ matrix.artifact }}
+          if-no-files-found: error

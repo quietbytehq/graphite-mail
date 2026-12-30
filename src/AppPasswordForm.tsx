@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { APP_NAME } from "./lib/brand";
 import { invoke } from "./lib/bridge";
 import { Acct, cleanAppPassword, connectHint } from "./accounts";
 import { PRESETS, TlsMode, presetById, settingsFor } from "./imapPresets";
@@ -90,7 +91,7 @@ export default function AppPasswordForm({ onAdded, onCancel }: { onAdded: (a: Ac
         </div>
       )}
       <div className="muted" style={{ fontSize: 12 }}>
-        The app password is kept in your system keyring, not in Graphite Mail's files. You can revoke it at any time with your provider.
+        The app password is kept in your system keyring, not in {APP_NAME}'s files. You can revoke it at any time with your provider.
         {!gmail && " This account type is mail only: the provider's calendar and address book aren't synced (people you've emailed and imported contacts still work)."}
       </div>
       <div className="rowbtns">

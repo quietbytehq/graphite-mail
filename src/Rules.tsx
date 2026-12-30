@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { APP_NAME } from "./lib/brand";
 import { invoke, ask } from "./lib/bridge";
 import { isGmail } from "./accounts";
 
@@ -88,7 +89,7 @@ export default function Rules({ accounts, folders, onClose, onToast, onAccountsC
           )}
           <div className="muted" style={{ fontSize: 12 }}>
             {local
-              ? "Rules for this account are kept on this computer. They run on new Inbox mail each time Graphite Mail checks for mail, so only while the app is open."
+              ? `Rules for this account are kept on this computer. They run on new Inbox mail each time ${APP_NAME} checks for mail, so only while the app is open.`
               : `Rules are kept on ${google ? "Gmail (as filters)" : "Outlook (as inbox rules)"}, so they also work when this app is closed. They apply to new mail as it arrives.`}
           </div>
 

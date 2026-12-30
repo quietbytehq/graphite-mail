@@ -39,8 +39,8 @@ jobs:
             exe: graphite-core
             artifact: graphite-core-linux-x64
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -58,7 +58,7 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Cargo cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -93,7 +93,7 @@ jobs:
           curl -fsS -o /dev/null -w "web UI: HTTP %{http_code}\n" http://127.0.0.1:47610/
           kill $CORE 2>/dev/null || true; sleep 2
           rm -rf cfg run core.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: out/${{ matrix.artifact }}

@@ -26,7 +26,35 @@ export const resolveTheme = (choice: ThemeChoice, systemDark: boolean): ThemeId 
 
 export const isDark = (t: ThemeId) => THEMES.find((x) => x.id === t)!.dark;
 
-const systemDark = () => { try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; } };
+/** Light or dark theme of the host app when the page runs inside the ONLYOFFICE-based desktop editors (QuietByte
+ *  Office gives every page window.RendererProcessVariable.theme); null outside such a host. */
+export function hostDark(w: unknown = typeof window === "undefined" ? undefined : window): boolean | null {
+  try {
+    const t = (w as { RendererProcessVariable?: { theme?: { id?: string; type?: string; system?: string } } })?.RendererProcessVariable?.theme;
+    if (!t) return null;
+    if (t.type === "dark" || t.type === "light") return t.type === "dark";
+    const id = String(t.id ?? "");
+    if (id === "theme-system") return t.system === "dark";
+    return /dark|night/.test(id);
+  } catch { return null; }
+}
+
+/** Running inside a host app that has its own light/dark theme. */
+export const inHost = () => hostDark() !== null;
+
+/** "Match system": the host app's theme inside a host, otherwise the desktop's setting. */
+export const systemDark = () => {
+  const h = hostDark();
+  if (h !== null) return h;
+  try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; }
+};
+
+/** Label of the "system" choice: inside a host it follows the host app. */
+export const systemLabel = () => (inHost() ? "Match the office suite" : "Match system");
+
+let firstStartInHost = false;
+/** True on the first start inside a host (nothing chosen yet): the host's theme is used and saved as the choice. */
+export const isFirstStartInHost = () => firstStartInHost;
 
 /** Puts a theme on the page (and remembers it locally, so the next start shows it before settings load). */
 export function applyTheme(choice: ThemeChoice) {
@@ -38,6 +66,11 @@ export function applyTheme(choice: ThemeChoice) {
 }
 
 export function cachedChoice(): ThemeChoice {
-  try { const c = toChoice(localStorage.getItem("themeChoice")); if (c) return c; } catch { /* ignore */ }
+  try {
+    const saved = localStorage.getItem("themeChoice");
+    const c = toChoice(saved);
+    if (c) return c;
+    if (saved === null && inHost()) { firstStartInHost = true; return "system"; }
+  } catch { /* ignore */ }
   return DEFAULT_THEME;
 }
